@@ -71,13 +71,56 @@ export async function resetAllData() {
 
 const PERMANENT_SNAPSHOT_KEY = 'npi.permanentSnapshot.v1'
 
-/** Saves a full snapshot of all database tables into localStorage for permanent persistence & rollback. */
+let serverAvailable: boolean | null = null
+let syncingFromServer = false
+let serverSaveTimer: number | undefined
+let hooksInstalled = false
+
+async function pushToServerDb(backup?: BackupFile): Promise<void> {
+  if (serverAvailable === false || typeof fetch === 'undefined') return
+  try {
+    const payload = backup ?? (await buildBackup())
+    const res = await fetch('/api/db', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    serverAvailable = res.ok
+  } catch {
+    serverAvailable = false
+  }
+}
+
+function scheduleServerSync() {
+  if (syncingFromServer || serverAvailable === false) return
+  if (serverSaveTimer) window.clearTimeout(serverSaveTimer)
+  serverSaveTimer = window.setTimeout(() => {
+    void savePermanentSnapshot()
+  }, 400)
+}
+
+function installAutoSyncHooks() {
+  if (hooksInstalled) return
+  hooksInstalled = true
+  for (const name of TABLE_NAMES) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tbl = db[name] as any
+    tbl.hook('creating', () => { scheduleServerSync() })
+    tbl.hook('updating', () => { scheduleServerSync() })
+    tbl.hook('deleting', () => { scheduleServerSync() })
+  }
+}
+
+/** Saves a full snapshot of all database tables into localStorage and server data/db.json. */
 export async function savePermanentSnapshot(): Promise<void> {
   try {
     const backup = await buildBackup()
-    window.localStorage.setItem(PERMANENT_SNAPSHOT_KEY, JSON.stringify(backup))
+    try {
+      window.localStorage.setItem(PERMANENT_SNAPSHOT_KEY, JSON.stringify(backup))
+    } catch { /* ignore quota errors */ }
+    await pushToServerDb(backup)
   } catch {
-    // ignore quota or serialization errors
+    // ignore serialization errors
   }
 }
 
@@ -87,7 +130,13 @@ export async function restorePermanentSnapshot(): Promise<boolean> {
     const raw = window.localStorage.getItem(PERMANENT_SNAPSHOT_KEY)
     if (!raw) return false
     const parsed = validateBackup(JSON.parse(raw))
-    await restoreBackup(parsed)
+    syncingFromServer = true
+    try {
+      await restoreBackup(parsed)
+    } finally {
+      syncingFromServer = false
+    }
+    await pushToServerDb(parsed)
     return true
   } catch {
     return false
@@ -95,17 +144,58 @@ export async function restorePermanentSnapshot(): Promise<boolean> {
 }
 
 let snapshotChecked = false
-/** Ensures that if IndexedDB was ever cleared by the browser, the permanent snapshot is restored automatically. */
+/** Hydrates from server data/db.json (if available) or localStorage snapshot, and enables auto-sync to data/db.json. */
 export async function ensurePermanentSnapshotLoaded(): Promise<void> {
   if (snapshotChecked) return
   snapshotChecked = true
+  installAutoSyncHooks()
+
+  // 1. Try syncing with server.mjs (/api/db -> data/db.json)
+  try {
+    const res = await fetch('/api/db', { cache: 'no-store' })
+    const contentType = res.headers.get('content-type') || ''
+    if (res.ok && contentType.includes('application/json')) {
+      serverAvailable = true
+      const parsed = validateBackup(await res.json())
+      const serverRowCount = TABLE_NAMES.reduce((sum, t) => sum + (parsed.data[t]?.length ?? 0), 0)
+      const localCount = await db.projects.count()
+      if (serverRowCount > 0) {
+        syncingFromServer = true
+        try {
+          await restoreBackup(parsed)
+        } finally {
+          syncingFromServer = false
+        }
+        try {
+          window.localStorage.setItem(PERMANENT_SNAPSHOT_KEY, JSON.stringify(parsed))
+        } catch { /* ignore */ }
+        return
+      } else if (localCount > 0) {
+        // Seed server data/db.json with existing local IndexedDB data
+        await savePermanentSnapshot()
+        return
+      }
+    } else {
+      serverAvailable = false
+    }
+  } catch {
+    serverAvailable = false
+  }
+
+  // 2. Fallback: restore from localStorage snapshot if IndexedDB was cleared
   try {
     const raw = window.localStorage.getItem(PERMANENT_SNAPSHOT_KEY)
     const count = await db.projects.count()
     if (count === 0 && raw) {
       const parsed = validateBackup(JSON.parse(raw))
       if (Array.isArray(parsed.data.projects) && parsed.data.projects.length > 0) {
-        await restoreBackup(parsed)
+        syncingFromServer = true
+        try {
+          await restoreBackup(parsed)
+        } finally {
+          syncingFromServer = false
+        }
+        if (serverAvailable) await pushToServerDb(parsed)
         return
       }
     }

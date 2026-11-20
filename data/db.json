@@ -1,0 +1,163 @@
+{
+  "app": "npi-project-manager",
+  "version": 1,
+  "exportedAt": "2026-11-20T02:21:22.311Z",
+  "data": {
+    "projects": [
+      {
+        "code": "AK-02",
+        "name": "HTUR",
+        "packageType": "43BGA",
+        "description": "",
+        "objectives": "",
+        "priority": "Medium",
+        "status": "Planning",
+        "startDate": "2026-11-19",
+        "baselineDate": "2027-03-31",
+        "revisedDate": "",
+        "actualDate": "",
+        "progress": 0,
+        "remarks": "",
+        "id": "bbee9ce9-069a-43bd-bf0f-fcd020e3a0a2",
+        "createdAt": "2026-11-19T22:41:58.142Z",
+        "updatedAt": "2026-11-19T22:41:58.142Z"
+      }
+    ],
+    "workstreams": [],
+    "suppliers": [],
+    "projectSuppliers": [],
+    "tasks": [],
+    "milestones": [],
+    "quotations": [],
+    "petRecords": [],
+    "prRecords": [],
+    "poRecords": [],
+    "meetings": [],
+    "meetingActions": [],
+    "risks": [],
+    "issues": [],
+    "activityLogs": [
+      {
+        "id": "2e673820-8e14-46f6-84d5-b727676482d3",
+        "entity": "Task",
+        "entityId": "9f6c87b1-4a66-4739-9a74-41fac035e830",
+        "projectId": "8a6b24a6-2cd6-43f1-8695-289d0519ebbd",
+        "action": "Updated",
+        "message": "Task \"Inspect assembled RF load board TDR impedance coupons\" rescheduled to 2026-12-04",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:22.455Z",
+        "updatedAt": "2026-11-18T14:12:22.455Z"
+      },
+      {
+        "id": "39f79bd1-0ccd-4766-8f38-20e91c890776",
+        "entity": "Task",
+        "entityId": "9f6c87b1-4a66-4739-9a74-41fac035e830",
+        "projectId": "8a6b24a6-2cd6-43f1-8695-289d0519ebbd",
+        "action": "Updated",
+        "message": "Task \"Inspect assembled RF load board TDR impedance coupons\" rescheduled to 2026-11-20",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:12.972Z",
+        "updatedAt": "2026-11-18T14:12:12.972Z"
+      },
+      {
+        "id": "3b892e7a-b53d-4da1-8e02-1f9c8f074c59",
+        "entity": "Task",
+        "entityId": "c5e46602-141a-4133-a1a4-ccb59b292720",
+        "projectId": "8a6b24a6-2cd6-43f1-8695-289d0519ebbd",
+        "action": "Updated",
+        "message": "Task \"Approve 40GHz elastomer socket S-parameter model\" rescheduled to 2026-11-27",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:19.254Z",
+        "updatedAt": "2026-11-18T14:12:19.254Z"
+      },
+      {
+        "id": "66d5a467-285b-4837-a671-7e55f128e7e4",
+        "entity": "Task",
+        "entityId": "3dae5b58-a9f6-4971-879c-cc6192c8275f",
+        "projectId": "1538ff84-0418-4c68-bacf-7974729d6e98",
+        "action": "Updated",
+        "message": "Task \"Run 3D EM simulation on SERDES differential pairs\" rescheduled to 2026-12-03",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:23.558Z",
+        "updatedAt": "2026-11-18T14:12:23.558Z"
+      },
+      {
+        "id": "6dd316fb-f209-4129-8b88-6f3dcf63079f",
+        "entity": "Product",
+        "entityId": "bbee9ce9-069a-43bd-bf0f-fcd020e3a0a2",
+        "projectId": "bbee9ce9-069a-43bd-bf0f-fcd020e3a0a2",
+        "action": "Created",
+        "message": "Product HTUR (43BGA) [AK-02] created",
+        "isSample": false,
+        "createdAt": "2026-11-19T22:41:58.144Z",
+        "updatedAt": "2026-11-19T22:41:58.144Z"
+      },
+      {
+        "id": "79575897-ec87-4249-aed0-43de8695e24d",
+        "entity": "Task",
+        "entityId": "9e7556ad-7a0a-4e10-bfe0-ca13230c33ac",
+        "projectId": "788e4484-ac28-47f5-89a7-0477f4b42989",
+        "action": "Updated",
+        "message": "Task \"Analyze 50k insertion wear SEM microscope images\" rescheduled to 2026-11-20",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:10.557Z",
+        "updatedAt": "2026-11-18T14:12:10.557Z"
+      },
+      {
+        "id": "82c8c4d9-94b3-41f3-b67d-2252f816192b",
+        "entity": "Task",
+        "entityId": "4eb63ba3-d361-41d1-9ec4-947a927b179a",
+        "projectId": "f5b86676-bba9-4c59-9b1e-537668e84e1d",
+        "action": "Updated",
+        "message": "Task \"Consolidate high-speed RF layout rules into DRC checklist\" rescheduled to 2026-11-24",
+        "isSample": false,
+        "createdAt": "2026-11-18T07:58:18.999Z",
+        "updatedAt": "2026-11-18T07:58:18.999Z"
+      },
+      {
+        "id": "95efc7f3-2970-47ee-8169-149238d83c38",
+        "entity": "Milestone",
+        "entityId": "cff6b8f9-f4f9-4af5-a441-16864cbd83bd",
+        "projectId": "1343e7f5-3611-40ae-8255-8e9365f3d32b",
+        "action": "Updated",
+        "message": "Milestone \"Probe Card Design Freeze\" moved to 2026-11-20",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:08.143Z",
+        "updatedAt": "2026-11-18T14:12:08.143Z"
+      },
+      {
+        "id": "a919d5e4-2d4b-4576-b22a-9613354959c1",
+        "entity": "Task",
+        "entityId": "f17026d5-f3b2-45f6-91dd-7467d3d796eb",
+        "projectId": "9d53466a-05eb-4a7f-902f-1473a9198749",
+        "action": "Updated",
+        "message": "Task \"Write parser for Cadence Allegro netlist export\" rescheduled to 2026-11-26",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:20.317Z",
+        "updatedAt": "2026-11-18T14:12:20.317Z"
+      },
+      {
+        "id": "c6127e0b-781c-4709-9591-636b3ac11525",
+        "entity": "Task",
+        "entityId": "bc8bfdee-252c-45e7-816c-0bb550436acb",
+        "projectId": "8a6b24a6-2cd6-43f1-8695-289d0519ebbd",
+        "action": "Updated",
+        "message": "Task \"Chase revised RF PCB fabrication schedule\" rescheduled to 2026-11-23",
+        "isSample": false,
+        "createdAt": "2026-11-18T07:58:17.547Z",
+        "updatedAt": "2026-11-18T07:58:17.547Z"
+      },
+      {
+        "id": "de27ddec-fc49-47b2-8900-e6969c7fbf6b",
+        "entity": "Task",
+        "entityId": "92c77ce8-9867-4ec8-b44e-af5f07ca079b",
+        "projectId": "8a6b24a6-2cd6-43f1-8695-289d0519ebbd",
+        "action": "Updated",
+        "message": "Task \"Review handler change kit 3D thermal clearance\" rescheduled to 2026-11-25",
+        "isSample": false,
+        "createdAt": "2026-11-18T14:12:21.369Z",
+        "updatedAt": "2026-11-18T14:12:21.369Z"
+      }
+    ]
+  }
+}
