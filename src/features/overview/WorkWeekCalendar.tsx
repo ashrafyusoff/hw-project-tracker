@@ -862,7 +862,12 @@ export function WorkWeekCalendar({
                       <div className="flex items-start gap-1 min-w-0">
                         <GripVertical className="h-3 w-3 shrink-0 opacity-50 group-hover:opacity-90 mt-0.5" />
                         <div className="min-w-0 flex-1">
-                          <p className="font-semibold truncate leading-tight">{t.name}</p>
+                          <p className="font-semibold truncate leading-tight">
+                            {(() => {
+                              const d = deliverableName(t.workstreamId).trim()
+                              return d ? `${d.slice(0, 10)}.${t.name}` : t.name
+                            })()}
+                          </p>
                           <p className="text-[10px] opacity-80 truncate leading-tight mt-0.5">
                             {itemSubtitle(t.projectId, t.workstreamId)}
                           </p>
@@ -1067,7 +1072,12 @@ export function WorkWeekCalendar({
                                 {!isTwoColMatrix && <GripVertical className="h-3.5 w-3.5 shrink-0 opacity-50 group-hover:opacity-90 mt-0.5" />}
                                 <CheckSquare className="h-3 w-3 shrink-0 mt-0.5" />
                                 <div className="min-w-0 flex-1">
-                                  <p className="font-semibold truncate leading-tight">{t.name}</p>
+                                  <p className="font-semibold truncate leading-tight">
+                                    {(() => {
+                                      const d = deliverableName(t.workstreamId).trim()
+                                      return d ? `${d.slice(0, 10)}.${t.name}` : t.name
+                                    })()}
+                                  </p>
                                   <p className="text-[10px] opacity-80 truncate leading-tight mt-0.5">
                                     {itemSubtitle(t.projectId, t.workstreamId)}
                                   </p>

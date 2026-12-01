@@ -1,3 +1,5 @@
 node_modules
 dist
 *.local
+data/db.json
+data/db.json.tmp

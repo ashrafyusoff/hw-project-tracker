@@ -68,6 +68,7 @@ export function OverviewPage() {
   }, [leftWidgetTab, projects?.length, workstreams?.length, quickNotes.length])
 
   const npiProjects = useMemo(() => (projects ?? []).filter((p) => !p.isNonNpi), [projects])
+  const projectById = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p])), [projects])
   const activeNpiProjects = useMemo(() => npiProjects.filter((p) => !isArchivedProject(p)), [npiProjects])
   // Project Status card: all active projects excluding Completed & Cancelled
   const activeStatusProjects = useMemo(
@@ -240,7 +241,7 @@ export function OverviewPage() {
                   <table className="w-full text-xs">
                     <thead className="text-[11px] text-slate-500 text-left sticky top-0 bg-white border-b border-slate-100 z-10">
                       <tr className="whitespace-nowrap">
-                        <th className="px-3 py-1.5 font-semibold">HRS.Deliverable</th>
+                        <th className="px-3 py-1.5 font-semibold">Device.Deliverable</th>
                         <th className="px-2 py-1.5 font-semibold">Supplier</th>
                         <th className="px-2 py-1.5 font-semibold">Quote / PO</th>
                         <th className="px-2 py-1.5 font-semibold">Exp. Delivery</th>
@@ -254,15 +255,18 @@ export function OverviewPage() {
                         const hwStatus = normalizeHardwareStatus(po)
                         const late = po && !po.actualDelivery && isPast(po.expectedDelivery) && hwStatus !== 'Delivered'
                         const delivName = w.category === 'Others' && w.name !== 'Others' ? `Others (${w.name})` : w.name || w.category
+                        const proj = projectById.get(w.projectId)
+                        const rawDevice = (proj?.deviceName || proj?.name || row.projectCode || '').trim()
+                        const shortDevice = rawDevice.slice(0, 10)
                         return (
                           <tr key={w.id} className="border-t border-slate-100 hover:bg-slate-50">
                             <td className="px-3 py-1.5 whitespace-nowrap">
                               <Link
                                 to={`/projects/${w.projectId}?tab=deliverables`}
                                 className="font-semibold text-primary hover:underline"
-                                title={`Open Deliverables & Commercial tab for ${row.projectCode}.${delivName}`}
+                                title={`Open Deliverables & Commercial tab for ${rawDevice} (${row.projectCode}) · ${delivName}`}
                               >
-                                {row.projectCode}.{delivName}
+                                {shortDevice}.{delivName}
                               </Link>
                             </td>
                             <td className="px-2 py-1.5 text-slate-600 truncate max-w-[110px]">{row.supplierName}</td>
