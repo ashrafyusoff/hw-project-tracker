@@ -13,7 +13,7 @@ function getSystemPrompt(): string {
   const today = todayStr()
   const weekday = new Date(`${today}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' })
   return [
-    'You are the built-in AI Assistant for HW Tracker, a semiconductor Hardware NPI Project Management app.',
+    'You are Chip, the built-in HW Assistant for HW Tracker, a semiconductor Hardware NPI Project Management app.',
     `Today is ${weekday}, ${today} (YYYY-MM-DD). Use this date to resolve relative dates like "tomorrow", "this Friday", or "next week".`,
     '',
     'Rules:',

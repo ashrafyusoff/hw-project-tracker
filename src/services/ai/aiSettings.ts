@@ -18,15 +18,16 @@ export const AI_SETTINGS_STORAGE_KEY = 'npi.ai.settings'
 export const AI_SETTINGS_EVENT = 'npi-ai-settings-sync'
 
 export const GEMINI_MODEL_OPTIONS = [
-  { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast & Recommended)' },
-  { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Higher Reasoning)' },
-  { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+  { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Free Tier · Recommended)' },
+  { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Higher Reasoning)' },
 ] as const
+
+const DEPRECATED_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'])
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   provider: 'gemini',
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-3.5-flash-lite',
   azureEndpoint: '',
   azureDeployment: '',
   azureApiVersion: '2024-10-21',
@@ -40,9 +41,14 @@ export function loadAiSettings(): AiSettings {
     const raw = window.localStorage.getItem(AI_SETTINGS_STORAGE_KEY)
     if (!raw) return { ...DEFAULT_AI_SETTINGS }
     const parsed = JSON.parse(raw) as Partial<AiSettings>
+    const model =
+      !parsed.geminiModel || DEPRECATED_GEMINI_MODELS.has(parsed.geminiModel)
+        ? DEFAULT_AI_SETTINGS.geminiModel
+        : parsed.geminiModel
     return {
       ...DEFAULT_AI_SETTINGS,
       ...parsed,
+      geminiModel: model,
       provider: parsed.provider === 'azure' ? 'azure' : 'gemini',
     }
   } catch {
@@ -82,5 +88,5 @@ export function getProviderLabel(settings: AiSettings): string {
   if (settings.provider === 'azure') {
     return settings.azureDeployment ? `Azure · ${settings.azureDeployment}` : 'Azure OpenAI'
   }
-  return `Gemini · ${settings.geminiModel || 'gemini-2.5-flash'}`
+  return `Gemini · ${settings.geminiModel || 'gemini-3.5-flash-lite'}`
 }

@@ -106,20 +106,20 @@ export function buildGeminiRequestBody(
   }
 
   return {
-    system_instruction: { parts: [{ text: systemPrompt }] },
+    systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
     ...(tools.length > 0
       ? {
           tools: [
             {
-              function_declarations: tools.map((t) => ({
+              functionDeclarations: tools.map((t) => ({
                 name: t.name,
                 description: t.description,
                 parameters: toGeminiSchema(t.parameters),
               })),
             },
           ],
-          tool_config: { function_calling_config: { mode: 'AUTO' } },
+          toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
         }
       : {}),
     generationConfig: {
@@ -299,8 +299,8 @@ async function sendViaProxy(
       body: JSON.stringify({ url, headers, body }),
       signal,
     })
-    // 404/502/503/504 from Vite dev server means local server.mjs proxy isn't running — allow fallback
-    if (res.status === 404 || res.status === 502 || res.status === 503 || res.status === 504) {
+    // 404/500/502/503/504 without JSON from Vite dev server means local server.mjs proxy isn't running — allow fallback
+    if (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504) {
       const contentType = res.headers.get('content-type') || ''
       if (!contentType.includes('application/json')) {
         return { handled: false, ok: false, status: res.status, data: null, rawText: '' }
@@ -393,9 +393,11 @@ export async function callAiModel(
   }
 
   if (settings.provider === 'gemini') {
-    const model = encodeURIComponent(settings.geminiModel.trim() || 'gemini-2.5-flash')
+    const apiKey = settings.geminiApiKey.trim()
+    const model = encodeURIComponent(settings.geminiModel.trim() || 'gemini-3.5-flash-lite')
+    // Google AI Studio issues both modern "AQ." keys and legacy "AIza..." keys for the Gemini Developer API (free tier)
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
-    const headers = { 'x-goog-api-key': settings.geminiApiKey.trim() }
+    const headers = { 'x-goog-api-key': apiKey }
     const body = buildGeminiRequestBody(systemPrompt, messages, tools)
     const data = await sendRequest(url, headers, body, settings.useProxy, 'gemini', signal)
     return parseGeminiResponse(data)

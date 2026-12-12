@@ -137,7 +137,7 @@ export function AiSettingsCard() {
             <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900">
               <ShieldAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" />
               <span>
-                <b>Trial tip:</b> Get a free personal key at{' '}
+                <b>Free Tier tip:</b> Create a free key at{' '}
                 <a
                   href="https://aistudio.google.com/apikey"
                   target="_blank"
@@ -145,9 +145,9 @@ export function AiSettingsCard() {
                   className="underline font-semibold hover:text-primary"
                 >
                   aistudio.google.com/apikey
-                </a>
-                . Use sample/non-confidential data while testing with a personal Gemini key, then switch to Azure OpenAI
-                for real NPI data.
+                </a>{' '}
+                (works with both modern <b>AQ.</b> and legacy <b>AIzaSy...</b> keys — no billing required). Use sample
+                data during trials, then switch to Azure OpenAI for real NPI data.
               </span>
             </div>
 
@@ -158,7 +158,7 @@ export function AiSettingsCard() {
                     type={showKey ? 'text' : 'password'}
                     value={form.geminiApiKey}
                     onChange={(e) => update('geminiApiKey', e.target.value)}
-                    placeholder="AIzaSy..."
+                    placeholder="AIzaSy... or AQ...."
                     className="pr-9"
                   />
                   <button
@@ -192,7 +192,7 @@ export function AiSettingsCard() {
                 <Input
                   value={form.geminiModel}
                   onChange={(e) => update('geminiModel', e.target.value)}
-                  placeholder="e.g. gemini-2.5-flash"
+                  placeholder="e.g. gemini-3.5-flash-lite"
                 />
               </Field>
             )}

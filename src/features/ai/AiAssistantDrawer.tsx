@@ -55,7 +55,7 @@ function renderInline(line: string) {
     }
     if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
       return (
-        <code key={i} className="rounded bg-slate-200/70 px-1 py-0.5 text-[11px] font-medium">
+        <code key={i} className="inline-block whitespace-nowrap rounded-md chip-inline-code px-1.5 py-0.5 text-[11px] font-semibold">
           {tok.slice(1, -1)}
         </code>
       )
@@ -74,7 +74,7 @@ function FormattedText({ text }: { text: string }) {
         if (/^[-*•]\s+/.test(trimmed)) {
           return (
             <div key={idx} className="flex items-start gap-1.5 pl-1">
-              <span className="mt-1.5 h-1 w-1 rounded-full bg-primary shrink-0" />
+              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-fuchsia-500 shrink-0" />
               <span>{renderInline(trimmed.replace(/^[-*•]\s+/, ''))}</span>
             </div>
           )
@@ -335,27 +335,27 @@ export function AiAssistantDrawer() {
           onClick={() => setOpen(true)}
           onMouseEnter={() => setLauncherHover(true)}
           onMouseLeave={() => setLauncherHover(false)}
-          title="Open HW Buddy AI Assistant (Ctrl+Shift+A)"
-          className="group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full liquid-glass pl-2.5 pr-4 py-2 text-xs font-semibold text-slate-800 shadow-lg ring-2 ring-orange-400/50 hover:ring-orange-500 hover:shadow-xl transition-all duration-150 active:scale-[0.97]"
+          title="Open Chip HW Assistant (Ctrl+Shift+A)"
+          className="group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full chip-launcher pl-2 pr-3.5 py-1.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.97]"
         >
           <AiMascot
             mood={configStatus.ok ? (launcherHover ? 'happy' : 'idle') : 'sleeping'}
-            size="md"
+            size="sm"
             waving={configStatus.ok && launcherHover}
             showSparkles={configStatus.ok}
           />
           <div className="flex flex-col items-start leading-tight">
-            <span className="text-sm font-bold text-slate-800 group-hover:text-orange-600 transition-colors">
-              HW Buddy
+            <span className="text-xs font-bold text-white">
+              Chip
             </span>
-            <span className="text-[11px] font-medium text-slate-500">
-              {configStatus.ok ? 'Online · AI Assistant' : 'Sleeping · Setup Key'}
+            <span className="text-[10px] font-medium text-white/85">
+              {configStatus.ok ? 'Online · HW Assistant' : 'Sleeping · Setup Key'}
             </span>
           </div>
           <span
             className={cn(
-              'h-2.5 w-2.5 rounded-full ml-0.5',
-              configStatus.ok ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400',
+              'h-2 w-2 rounded-full ml-0.5 ring-2 ring-white/40',
+              configStatus.ok ? 'bg-emerald-300 animate-pulse' : 'bg-amber-300',
             )}
           />
         </button>
@@ -373,28 +373,28 @@ export function AiAssistantDrawer() {
       <aside
         aria-label="AI Assistant Drawer"
         className={cn(
-          'fixed top-3 bottom-3 right-3 z-50 flex w-[430px] max-w-[calc(100vw-24px)] flex-col rounded-2xl liquid-glass overflow-hidden transition-all duration-200',
+          'fixed top-3 bottom-3 right-3 z-50 flex w-[410px] max-w-[calc(100vw-24px)] flex-col rounded-2xl chip-drawer overflow-hidden transition-all duration-200',
           open
             ? 'translate-x-0 opacity-100 pointer-events-auto'
             : 'translate-x-[110%] opacity-0 pointer-events-none',
         )}
       >
         {/* Header */}
-        <header className="flex items-center justify-between gap-2 px-4 py-2.5 liquid-card-header shrink-0">
+        <header className="flex items-center justify-between gap-2 px-3.5 py-2.5 chip-drawer-header shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <AiMascot mood={mascotMood} size="sm" />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-900 leading-tight truncate">HW Buddy · AI Assistant</h2>
+              <h2 className="text-sm font-bold text-white leading-tight truncate">Chip · HW Assistant</h2>
               <button
                 type="button"
                 onClick={openSettings}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-primary transition-colors truncate max-w-[210px]"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-white/85 hover:text-white transition-colors truncate max-w-[210px]"
                 title="Click to switch between Gemini & Azure OpenAI in Settings"
               >
                 <span
                   className={cn(
                     'h-1.5 w-1.5 rounded-full shrink-0',
-                    configStatus.ok ? 'bg-emerald-500' : 'bg-amber-500',
+                    configStatus.ok ? 'bg-emerald-300' : 'bg-amber-300',
                   )}
                 />
                 <span className="truncate">{getProviderLabel(settings)}</span>
@@ -406,7 +406,7 @@ export function AiAssistantDrawer() {
             <button
               type="button"
               onClick={openSettings}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/60 hover:text-slate-800 transition-colors"
+              className="p-1.5 rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition-colors"
               title="AI Settings (Gemini / Azure OpenAI)"
               aria-label="AI Settings"
             >
@@ -416,7 +416,7 @@ export function AiAssistantDrawer() {
               <button
                 type="button"
                 onClick={() => setMessages([])}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/60 hover:text-red-600 transition-colors"
+                className="p-1.5 rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition-colors"
                 title="Clear conversation"
                 aria-label="Clear conversation"
               >
@@ -426,7 +426,7 @@ export function AiAssistantDrawer() {
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/60 hover:text-slate-800 transition-colors"
+              className="p-1.5 rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition-colors"
               title="Close (Esc)"
               aria-label="Close AI Assistant"
             >
@@ -454,20 +454,13 @@ export function AiAssistantDrawer() {
 
           {messages.length === 0 ? (
             <div className="space-y-3 pt-1">
-              <div
-                className={cn(
-                  'flex items-center gap-3.5 rounded-2xl border p-3.5 text-xs transition-colors',
-                  configStatus.ok
-                    ? 'border-blue-200 bg-blue-50/40 text-slate-600'
-                    : 'border-slate-200 bg-slate-50/80 text-slate-600',
-                )}
-              >
+              <div className="flex items-center gap-3 rounded-2xl chip-welcome-card p-3 text-xs text-slate-600">
                 <button
                   type="button"
                   onClick={() => {
                     if (configStatus.ok) triggerHappy()
                   }}
-                  title={configStatus.ok ? 'Click to say hi to HW Buddy!' : 'Add an API key in Settings to wake HW Buddy'}
+                  title={configStatus.ok ? 'Click to say hi to Chip!' : 'Add an API key in Settings to wake Chip'}
                   className={cn('shrink-0 focus:outline-none', configStatus.ok && 'cursor-pointer')}
                 >
                   <AiMascot
@@ -480,7 +473,7 @@ export function AiAssistantDrawer() {
                 </button>
                 <div className="space-y-1 min-w-0">
                   <div className="font-bold text-slate-800">
-                    {configStatus.ok ? 'Hi! I’m HW Buddy — Awake & Ready!' : 'Zzz… Add an API key to wake me up!'}
+                    {configStatus.ok ? 'Hi! I’m Chip — Awake & Ready!' : 'Zzz… Add an API key to wake me up!'}
                   </div>
                   <p className="text-[11px] leading-relaxed">
                     {configStatus.ok
@@ -517,8 +510,8 @@ export function AiAssistantDrawer() {
                 >
                   {/* Read tools indicator */}
                   {m.readToolsUsed && m.readToolsUsed.length > 0 && (
-                    <div className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-medium text-slate-500">
-                      <Database className="h-3 w-3 text-primary" />
+                    <div className="inline-flex items-center gap-1 rounded-full chip-tool-pill px-2.5 py-0.5 text-[10px] font-medium">
+                      <Database className="h-3 w-3 shrink-0" />
                       <span>Checked: {m.readToolsUsed.join(', ')}</span>
                     </div>
                   )}
@@ -528,10 +521,10 @@ export function AiAssistantDrawer() {
                     className={cn(
                       'max-w-[92%] rounded-2xl px-3.5 py-2.5 shadow-sm',
                       m.role === 'user'
-                        ? 'bg-primary text-white text-xs leading-relaxed rounded-br-md'
+                        ? 'chip-user-bubble text-xs leading-relaxed rounded-br-md'
                         : m.isError
                           ? 'bg-red-50 border border-red-200 text-red-700 text-xs rounded-bl-md'
-                          : 'bg-slate-50 border border-slate-200 rounded-bl-md',
+                          : 'chip-assistant-bubble rounded-bl-md',
                     )}
                   >
                     {m.role === 'user' ? (
@@ -654,7 +647,7 @@ export function AiAssistantDrawer() {
           )}
 
           {busy && (
-            <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-md bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-500">
+            <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-md chip-assistant-bubble px-3 py-2 text-xs text-slate-500">
               <AiMascot mood="thinking" size="xs" />
               <span>Thinking &amp; checking workspace…</span>
             </div>
@@ -662,7 +655,7 @@ export function AiAssistantDrawer() {
         </div>
 
         {/* Composer Footer */}
-        <footer className="border-t border-slate-200 p-3 shrink-0 bg-white/70">
+        <footer className="chip-drawer-footer p-3 shrink-0">
           <div className="flex items-end gap-1.5">
             <textarea
               ref={inputRef}
@@ -719,7 +712,7 @@ export function AiAssistantDrawer() {
                   disabled={!input.trim() || !configStatus.ok}
                   title="Send (Enter)"
                   aria-label="Send message"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white hover:bg-primary-hover shadow-sm disabled:opacity-40 disabled:pointer-events-none"
+                  className="flex h-8 w-8 items-center justify-center rounded-full chip-send-btn shadow-sm disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>

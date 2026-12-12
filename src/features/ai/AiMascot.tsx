@@ -13,16 +13,16 @@ interface AiMascotProps {
 }
 
 const SIZE_MAP = {
-  xs: 'h-7 w-7',
-  sm: 'h-10 w-10',
-  md: 'h-14 w-14',
-  lg: 'h-20 w-20',
+  xs: 'h-6 w-6',
+  sm: 'h-9 w-9',
+  md: 'h-11 w-11',
+  lg: 'h-16 w-16',
 } as const
 
 /**
- * Cute animated hardware-chip companion mascot for the HW Tracker AI Assistant.
- * Uses a vibrant warm coral-orange palette so it pops clearly against both
- * the light and dark blue/slate themes of HW Tracker.
+ * Clean high-resolution vector Quby mascot (no glasses, no laptop):
+ * Faithful squishy marshmallow-white silhouette with crisp dark outlines,
+ * wide-set dot eyes, rosy pink oval blush cheeks, and live animated moods.
  */
 export function AiMascot({
   mood = 'idle',
@@ -33,8 +33,7 @@ export function AiMascot({
   className,
 }: AiMascotProps) {
   const uid = useId().replace(/:/g, '')
-  const bodyGradId = `mascotBody-${uid}`
-  const visorGradId = `mascotVisor-${uid}`
+  const bodyGradId = `mascotWhite-${uid}`
 
   const isAwake = mood !== 'sleeping'
 
@@ -47,19 +46,6 @@ export function AiMascot({
           ? ''
           : 'ai-mascot-float'
 
-  const antennaColor =
-    mood === 'error'
-      ? '#f87171'
-      : mood === 'listening'
-        ? '#fb7185'
-        : mood === 'happy'
-          ? '#34d399'
-          : mood === 'thinking'
-            ? '#fde047'
-            : mood === 'sleeping'
-              ? '#94a3b8'
-              : '#2dd4bf'
-
   return (
     <span
       className={cn(
@@ -68,47 +54,45 @@ export function AiMascot({
       )}
     >
       <svg
-        viewBox="0 0 64 64"
+        viewBox="0 0 160 160"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
+        shapeRendering="geometricPrecision"
         aria-hidden="true"
         className={cn(SIZE_MAP[size], 'overflow-visible')}
       >
         <defs>
-          <linearGradient id={bodyGradId} x1="12" y1="14" x2="52" y2="58" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={isAwake ? '#fb923c' : '#a8a29e'} />
-            <stop offset="100%" stopColor={isAwake ? '#ea580c' : '#57534e'} />
-          </linearGradient>
-          <linearGradient id={visorGradId} x1="16" y1="24" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#1e1b4b" />
-            <stop offset="100%" stopColor="#0f172a" />
-          </linearGradient>
+          <radialGradient id={bodyGradId} cx="45%" cy="32%" r="70%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="85%" stopColor="#ffffff" />
+            <stop offset="100%" stopColor="#f1f5f9" />
+          </radialGradient>
         </defs>
 
-        {/* Ground shadow */}
+        {/* Soft ground shadow */}
         {showShadow && (
           <ellipse
-            cx="32"
-            cy="61"
-            rx="15"
-            ry="3"
+            cx="80"
+            cy="151"
+            rx="38"
+            ry="6"
             fill="#0f172a"
-            opacity="0.22"
+            opacity="0.16"
             className={isAwake ? 'ai-mascot-shadow-float' : ''}
           />
         )}
 
-        {/* Twinkling awake sparkles around mascot */}
+        {/* Twinkling sparkles when awake */}
         {showSparkles && isAwake && (
           <>
             <path
-              d="M8 14 L9.5 10 L11 14 L15 15.5 L11 17 L9.5 21 L8 17 L4 15.5 Z"
-              fill="#facc15"
+              d="M19 30 L22 21 L25 30 L34 33 L25 36 L22 45 L19 36 L10 33 Z"
+              fill="#fbbf24"
               className="ai-mascot-sparkle"
             />
             <path
-              d="M54 11 L55 8 L56 11 L59 12 L56 13 L55 16 L54 13 L51 12 Z"
-              fill="#2dd4bf"
+              d="M139 24 L141.5 17 L144 24 L151 26.5 L144 29 L141.5 36 L139 29 L132 26.5 Z"
+              fill="#fb7185"
               className="ai-mascot-sparkle-delay"
             />
           </>
@@ -117,143 +101,167 @@ export function AiMascot({
         <g className={motionClass}>
           {/* Listening pulse halo */}
           {mood === 'listening' && (
-            <circle cx="32" cy="36" r="26" stroke="#fb7185" strokeWidth="2" strokeDasharray="4 4" opacity="0.75">
+            <circle cx="80" cy="78" r="68" stroke="#fb7185" strokeWidth="4" strokeDasharray="9 9" opacity="0.75">
               <animateTransform
                 attributeName="transform"
                 type="rotate"
-                from="0 32 36"
-                to="360 32 36"
+                from="0 80 78"
+                to="360 80 78"
                 dur="4s"
                 repeatCount="indefinite"
               />
             </circle>
           )}
 
-          {/* Wiggling Antenna */}
-          <g className={isAwake ? 'ai-mascot-antenna-wiggle' : ''}>
-            <path d="M32 16V9.5" stroke={isAwake ? '#c2410c' : '#78716c'} strokeWidth="3" strokeLinecap="round" />
-            <circle cx="32" cy="7.5" r="4.4" fill={antennaColor}>
-              {isAwake && (
-                <animate attributeName="r" values="4;5.2;4" dur="1.4s" repeatCount="indefinite" />
-              )}
-            </circle>
-            <circle cx="30.8" cy="6.3" r="1.2" fill="#ffffff" opacity="0.9" />
-          </g>
+          {/* Clean classic sitting body & folded legs */}
+          <path
+            d="M54 96
+               C53 108, 53 119, 55 127
+               C47 132, 49 144, 65 146
+               C73 147, 78 144, 80 142
+               C83 146, 94 148, 105 144
+               C114 140, 114 129, 107 124
+               C108 115, 108 104, 106 96 Z"
+            fill={`url(#${bodyGradId})`}
+            stroke="#111827"
+            strokeWidth="5.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
 
-          {/* Cute golden-amber side ears / chip pins */}
-          <rect x="6.5" y="29" width="5.5" height="10" rx="2.75" fill={isAwake ? '#fcd34d' : '#d6d3d1'} />
-          <rect x="52" y="29" width="5.5" height="10" rx="2.75" fill={isAwake ? '#fcd34d' : '#d6d3d1'} />
+          {/* Inner sitting knee line */}
+          <path
+            d="M80 142 C72 136, 73 126, 84 124"
+            stroke="#111827"
+            strokeWidth="5"
+            strokeLinecap="round"
+            fill="none"
+          />
 
-          {/* Waving little paw when awake */}
-          {(waving || mood === 'happy') && isAwake && (
+          {/* Classic small resting arms (left waves gently when awake & waving) */}
+          {waving && isAwake ? (
             <g className="ai-mascot-wave">
               <path
-                d="M11 43 C5.5 40, 3.5 33, 8 30 C11 28, 14 31, 13 36"
-                fill="#fb923c"
-                stroke="#c2410c"
-                strokeWidth="1.5"
+                d="M53 108 C35 103, 26 90, 33 81 C40 74, 49 84, 51 98"
+                fill={`url(#${bodyGradId})`}
+                stroke="#111827"
+                strokeWidth="5.2"
                 strokeLinecap="round"
+                strokeLinejoin="round"
               />
             </g>
+          ) : (
+            <path
+              d="M64 108 C64 116, 67 122, 71 124"
+              stroke="#111827"
+              strokeWidth="5.2"
+              strokeLinecap="round"
+              fill="none"
+            />
           )}
 
-          {/* Rounded main head/body */}
-          <rect
-            x="11"
-            y="16"
-            width="42"
-            height="38"
-            rx="16"
+          {/* Right tucked arm (just like classic sitting pose) */}
+          <path
+            d="M97 107 C97 119, 89 127, 81 124 C78 122.5, 79 118, 84 116 C87 114.5, 89 110, 89 106"
+            stroke="#111827"
+            strokeWidth="5.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+
+          {/* Clean Classic Big Squishy White Head */}
+          <path
+            d="M82 16
+               C116 16, 141 37, 141 67
+               C141 91, 121 105, 103 105
+               C93 105, 86 104, 80 104
+               C73 104, 65 105, 55 104
+               C33 102, 17 88, 19 67
+               C20 58, 26 52, 30 43
+               C38 25, 57 16, 82 16 Z"
             fill={`url(#${bodyGradId})`}
-            stroke={isAwake ? '#c2410c' : '#57534e'}
-            strokeWidth="1.8"
-          />
-          {/* Glossy top highlight */}
-          <path d="M20 20.5H44" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" opacity="0.4" />
-
-          {/* Face visor screen */}
-          <rect
-            x="16"
-            y="24"
-            width="32"
-            height="23"
-            rx="10"
-            fill={`url(#${visorGradId})`}
-            stroke={isAwake ? '#fde68a' : '#78716c'}
-            strokeWidth="1.2"
-            strokeOpacity="0.55"
+            stroke="#111827"
+            strokeWidth="5.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
 
-          {/* Cute rosy cheeks */}
-          <ellipse cx="21" cy="39.5" rx="2.6" ry="1.5" fill="#f472b6" opacity={isAwake ? 0.78 : 0.25} />
-          <ellipse cx="43" cy="39.5" rx="2.6" ry="1.5" fill="#f472b6" opacity={isAwake ? 0.78 : 0.25} />
+          {/* Signature wide soft rosy pink blush ovals */}
+          <ellipse cx="42" cy="72" rx="13" ry="6.5" fill="#ffb6c1" opacity={isAwake ? 0.95 : 0.45} />
+          <ellipse cx="117" cy="72" rx="13" ry="6.5" fill="#ffb6c1" opacity={isAwake ? 0.95 : 0.45} />
 
-          {/* Expressive Eyes & Mouth by mood */}
-          {mood === 'happy' && (
+          {/* Clean Expressive Faces by Mood */}
+          {mood === 'idle' && (
             <>
-              <path d="M21 34.5 Q24.5 30.5 28 34.5" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-              <path d="M36 34.5 Q39.5 30.5 43 34.5" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-              <path d="M27.5 39.5 Q32 44 36.5 39.5" stroke="#34d399" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+              <g className="ai-mascot-glance">
+                <g className="ai-mascot-blink">
+                  <circle cx="57" cy="61" r="6" fill="#111827" />
+                  <circle cx="99" cy="61" r="6" fill="#111827" />
+                </g>
+              </g>
+              <path
+                d="M65 76 Q78 86 92 76"
+                stroke="#111827"
+                strokeWidth="4.8"
+                strokeLinecap="round"
+                fill="none"
+              />
             </>
           )}
 
-          {mood === 'sleeping' && (
+          {mood === 'happy' && (
             <>
-              <path d="M21 35 Q24.5 37.5 28 35" stroke="#cbd5e1" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-              <path d="M36 35 Q39.5 37.5 43 35" stroke="#cbd5e1" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-              <circle cx="32" cy="40.5" r="1.4" fill="#cbd5e1" />
-              <g className="ai-mascot-zzz">
-                <text x="47" y="18" fill="#fb923c" fontSize="9.5" fontWeight="700">z</text>
-                <text x="53" y="12" fill="#fb923c" fontSize="7.5" fontWeight="700">z</text>
-              </g>
+              <path d="M49 62 Q57 52 65 62" stroke="#111827" strokeWidth="5" strokeLinecap="round" fill="none" />
+              <path d="M91 62 Q99 52 107 62" stroke="#111827" strokeWidth="5" strokeLinecap="round" fill="none" />
+              <path
+                d="M65 75 Q78 91 92 75 Z"
+                fill="#fb7185"
+                stroke="#111827"
+                strokeWidth="4.2"
+                strokeLinejoin="round"
+              />
             </>
           )}
 
           {mood === 'thinking' && (
             <>
-              <circle cx="24.5" cy="33" r="2.8" fill="#fde047" />
-              <circle cx="39.5" cy="33" r="2.8" fill="#fde047" />
-              <circle cx="25.5" cy="32" r="1" fill="#ffffff" />
-              <circle cx="40.5" cy="32" r="1" fill="#ffffff" />
-              <path d="M29 40.5 H35" stroke="#fde047" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="60" cy="59" r="5.8" fill="#111827" />
+              <circle cx="102" cy="59" r="5.8" fill="#111827" />
+              <path d="M71 78 Q78 75 86 78" stroke="#111827" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <text x="128" y="34" fill="#f59e0b" fontSize="24" fontWeight="800">?</text>
             </>
           )}
 
           {mood === 'listening' && (
             <>
-              <circle cx="24.5" cy="34" r="3.2" fill="#fda4af" />
-              <circle cx="39.5" cy="34" r="3.2" fill="#fda4af" />
-              <circle cx="25.5" cy="32.8" r="1.1" fill="#ffffff" />
-              <circle cx="40.5" cy="32.8" r="1.1" fill="#ffffff" />
-              <ellipse cx="32" cy="40.8" rx="2.6" ry="2" fill="#fda4af" />
+              <circle cx="57" cy="61" r="6.8" fill="#111827" />
+              <circle cx="99" cy="61" r="6.8" fill="#111827" />
+              <circle cx="59.2" cy="58.5" r="2.2" fill="#ffffff" />
+              <circle cx="101.2" cy="58.5" r="2.2" fill="#ffffff" />
+              <ellipse cx="78" cy="79" rx="5.5" ry="5" fill="#fb7185" stroke="#111827" strokeWidth="3.8" />
+            </>
+          )}
+
+          {mood === 'sleeping' && (
+            <>
+              <path d="M50 63 Q57 69 64 63" stroke="#334155" strokeWidth="4.6" strokeLinecap="round" fill="none" />
+              <path d="M92 63 Q99 69 106 63" stroke="#334155" strokeWidth="4.6" strokeLinecap="round" fill="none" />
+              <circle cx="78" cy="78" r="3.4" fill="#334155" />
+              <g className="ai-mascot-zzz">
+                <text x="122" y="30" fill="#94a3b8" fontSize="22" fontWeight="800">z</text>
+                <text x="136" y="16" fill="#94a3b8" fontSize="16" fontWeight="800">z</text>
+              </g>
             </>
           )}
 
           {mood === 'error' && (
             <>
-              <path d="M22 32 L27 36 M27 32 L22 36" stroke="#f87171" strokeWidth="2.2" strokeLinecap="round" />
-              <path d="M37 32 L42 36 M42 32 L37 36" stroke="#f87171" strokeWidth="2.2" strokeLinecap="round" />
-              <path d="M28.5 41.5 Q32 39 35.5 41.5" stroke="#f87171" strokeWidth="2" strokeLinecap="round" fill="none" />
+              <path d="M51 56 L63 62 L51 68" stroke="#111827" strokeWidth="4.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              <path d="M105 56 L93 62 L105 68" stroke="#111827" strokeWidth="4.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              <path d="M66 80 Q72 75 78 80 Q84 85 90 80" stroke="#111827" strokeWidth="4.4" strokeLinecap="round" fill="none" />
             </>
           )}
-
-          {mood === 'idle' && (
-            <>
-              <g className="ai-mascot-glance">
-                <g className="ai-mascot-blink">
-                  <circle cx="24.5" cy="34" r="3.1" fill="#2dd4bf" />
-                  <circle cx="39.5" cy="34" r="3.1" fill="#2dd4bf" />
-                  <circle cx="25.6" cy="32.8" r="1.15" fill="#ffffff" />
-                  <circle cx="40.6" cy="32.8" r="1.15" fill="#ffffff" />
-                </g>
-              </g>
-              <path d="M28 39.5 Q32 43 36 39.5" stroke="#2dd4bf" strokeWidth="2.1" strokeLinecap="round" fill="none" />
-            </>
-          )}
-
-          {/* Cute little feet */}
-          <rect x="20" y="53" width="8" height="4.8" rx="2.4" fill={isAwake ? '#c2410c' : '#57534e'} />
-          <rect x="36" y="53" width="8" height="4.8" rx="2.4" fill={isAwake ? '#c2410c' : '#57534e'} />
         </g>
       </svg>
     </span>

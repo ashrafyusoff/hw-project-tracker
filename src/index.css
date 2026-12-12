@@ -464,3 +464,92 @@ html.dark .text-primary {
   transform-origin: 85% 65%;
   animation: ai-mascot-wave 1.4s ease-in-out infinite;
 }
+
+/* Distinct Chip AI Assistant styling (stands out clearly from the blue/slate app theme) */
+.chip-launcher {
+  background: linear-gradient(135deg, #7c3aed 0%, #c026d3 55%, #f43f5e 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  box-shadow: 0 8px 24px rgba(192, 38, 211, 0.35), 0 2px 6px rgba(15, 23, 42, 0.18) !important;
+}
+.chip-launcher:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 10px 28px rgba(244, 63, 94, 0.42), 0 2px 8px rgba(15, 23, 42, 0.22) !important;
+}
+
+.chip-drawer {
+  background: linear-gradient(180deg, #fdf4ff 0%, #fff5f7 100%) !important;
+  border: 1px solid #d8b4fe !important;
+  box-shadow: 0 12px 36px rgba(124, 58, 237, 0.18), 0 2px 8px rgba(15, 23, 42, 0.12) !important;
+}
+html.dark .chip-drawer {
+  background: linear-gradient(180deg, #1d112b 0%, #261228 100%) !important;
+  border-color: #6b21a8 !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(217, 70, 239, 0.2) !important;
+}
+
+.chip-drawer-header {
+  background: linear-gradient(135deg, #7c3aed 0%, #c026d3 55%, #f43f5e 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+.chip-drawer-footer {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border-top: 1px solid #e9d5ff !important;
+}
+html.dark .chip-drawer-footer {
+  background: rgba(24, 13, 38, 0.9) !important;
+  border-top-color: #581c87 !important;
+}
+
+.chip-welcome-card {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.08) 0%, rgba(244, 63, 94, 0.08) 100%) !important;
+  border: 1px solid #e9d5ff !important;
+}
+html.dark .chip-welcome-card {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(244, 63, 94, 0.14) 100%) !important;
+  border-color: rgba(192, 132, 252, 0.35) !important;
+}
+
+.chip-inline-code {
+  background-color: #f3e8ff !important;
+  color: #6b21a8 !important;
+  border: 1px solid #e9d5ff !important;
+}
+html.dark .chip-inline-code {
+  background-color: rgba(192, 132, 252, 0.22) !important;
+  color: #f5d0fe !important;
+  border: 1px solid rgba(192, 132, 252, 0.35) !important;
+}
+
+.chip-user-bubble {
+  background: linear-gradient(135deg, #7c3aed 0%, #c026d3 100%) !important;
+  color: #ffffff !important;
+}
+
+.chip-assistant-bubble {
+  background-color: #ffffff !important;
+  border: 1px solid #e9d5ff !important;
+}
+html.dark .chip-assistant-bubble {
+  background-color: rgba(45, 24, 66, 0.88) !important;
+  border-color: rgba(168, 85, 247, 0.32) !important;
+}
+
+.chip-tool-pill {
+  background-color: #f3e8ff !important;
+  border: 1px solid #e9d5ff !important;
+  color: #6b21a8 !important;
+}
+html.dark .chip-tool-pill {
+  background-color: rgba(139, 92, 246, 0.22) !important;
+  border-color: rgba(192, 132, 252, 0.32) !important;
+  color: #e9d5ff !important;
+}
+
+.chip-send-btn {
+  background: linear-gradient(135deg, #7c3aed 0%, #c026d3 60%, #f43f5e 100%) !important;
+  color: #ffffff !important;
+}
+.chip-send-btn:hover {
+  filter: brightness(1.08);
+}

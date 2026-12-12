@@ -1,5 +1,10 @@
 node_modules
 dist
 *.local
+.env
+.env.*
+data/
 data/db.json
 data/db.json.tmp
+*.key
+*.pem
