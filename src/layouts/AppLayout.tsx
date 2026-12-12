@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, RotateCcw } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
+import { AiAssistantDrawer } from '@/features/ai/AiAssistantDrawer'
 import { cn } from '@/utils/helpers'
 import { useTheme } from '@/hooks/useTheme'
 import { ensurePermanentSnapshotLoaded } from '@/services/backupService'
@@ -77,6 +78,7 @@ export function AppLayout() {
           </div>
         </div>
       </div>
+      <AiAssistantDrawer />
     </div>
   )
 }

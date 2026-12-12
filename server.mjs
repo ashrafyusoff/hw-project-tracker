@@ -139,6 +139,40 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // AI Proxy endpoint (avoids browser CORS issues for Azure OpenAI & Gemini API)
+  if (req.method === 'POST' && pathname === '/api/ai/chat') {
+    try {
+      const raw = await readRequestBody(req, 5 * 1024 * 1024)
+      const parsed = JSON.parse(raw)
+      const targetUrl = typeof parsed?.url === 'string' ? parsed.url.trim() : ''
+      if (!targetUrl || !targetUrl.startsWith('https://')) {
+        return sendJson(res, 400, { error: 'Invalid AI target URL. Only https:// endpoints are allowed.' })
+      }
+      const allowedHeaders = { 'Content-Type': 'application/json' }
+      if (parsed?.headers && typeof parsed.headers === 'object') {
+        for (const [k, v] of Object.entries(parsed.headers)) {
+          const lower = k.toLowerCase()
+          if (typeof v === 'string' && ['x-goog-api-key', 'api-key', 'authorization'].includes(lower)) {
+            allowedHeaders[k] = v
+          }
+        }
+      }
+      const upstream = await fetch(targetUrl, {
+        method: 'POST',
+        headers: allowedHeaders,
+        body: JSON.stringify(parsed?.body ?? {}),
+      })
+      const text = await upstream.text()
+      res.writeHead(upstream.status, {
+        'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      })
+      return res.end(text)
+    } catch (err) {
+      return sendJson(res, 502, { error: `AI proxy error: ${err instanceof Error ? err.message : String(err)}` })
+    }
+  }
+
   // Serve static files from dist/
   if (req.method === 'GET' || req.method === 'HEAD') {
     const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '')

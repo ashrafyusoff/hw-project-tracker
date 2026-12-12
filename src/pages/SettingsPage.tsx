@@ -27,6 +27,7 @@ import { isArchivedProject } from '@/types'
 import { todayStr } from '@/utils/helpers'
 import { errorMessage } from '@/utils/validation'
 import { notify } from '@/services/toastService'
+import { AiSettingsCard } from '@/features/ai/AiSettingsCard'
 
 const LABELS: Record<string, string> = {
   projects: 'Projects', workstreams: 'Deliverables', suppliers: 'Suppliers', projectSuppliers: 'Project Suppliers', tasks: 'Tasks',
@@ -287,6 +288,9 @@ export function SettingsPage() {
           </div>
         </Card>
       </div>
+
+      {/* Row 1.5: AI Assistant Configuration */}
+      <AiSettingsCard />
 
       {/* Row 2: Workspace & View Preferences */}
       <Card title="Workspace & View Preferences" action={<Sliders className="h-4 w-4 text-slate-400" />}>

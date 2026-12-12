@@ -368,3 +368,99 @@ html.dark .bg-primary-soft {
 html.dark .text-primary {
   color: #60a5fa !important;
 }
+
+/* Cute AI Mascot animations */
+@keyframes ai-mascot-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes ai-mascot-hop {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  40% { transform: translateY(-6px) scale(1.06); }
+  70% { transform: translateY(0px) scale(0.97); }
+}
+@keyframes ai-mascot-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+@keyframes ai-mascot-wave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-20deg); }
+  50% { transform: rotate(10deg); }
+  75% { transform: rotate(-16deg); }
+}
+@keyframes ai-mascot-tilt {
+  0%, 100% { transform: rotate(-5deg) translateY(0px); }
+  50% { transform: rotate(5deg) translateY(-3px); }
+}
+@keyframes ai-mascot-antenna-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-10deg); }
+  75% { transform: rotate(10deg); }
+}
+@keyframes ai-mascot-glance {
+  0%, 35%, 100% { transform: translateX(0px); }
+  45%, 62% { transform: translateX(2.4px); }
+  75%, 90% { transform: translateX(-2.4px); }
+}
+@keyframes ai-mascot-sparkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.75) translateY(0px); }
+  50% { opacity: 1; transform: scale(1.15) translateY(-3px); }
+}
+@keyframes ai-mascot-zzz {
+  0% { opacity: 0; transform: translate(0px, 2px) scale(0.8); }
+  40% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(4px, -7px) scale(1.1); }
+}
+@keyframes ai-mascot-shadow-float {
+  0%, 100% { transform: scaleX(1); opacity: 0.22; }
+  50% { transform: scaleX(0.82); opacity: 0.13; }
+}
+
+.ai-mascot-float {
+  animation: ai-mascot-float 2.6s ease-in-out infinite;
+}
+.ai-mascot-hop {
+  animation: ai-mascot-hop 0.65s ease-in-out infinite;
+}
+.ai-mascot-tilt {
+  animation: ai-mascot-tilt 1.3s ease-in-out infinite;
+}
+.ai-mascot-antenna-wiggle {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ai-mascot-antenna-wiggle 2.2s ease-in-out infinite;
+}
+.ai-mascot-glance {
+  animation: ai-mascot-glance 5.2s ease-in-out infinite;
+}
+.ai-mascot-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ai-mascot-sparkle 2.1s ease-in-out infinite;
+}
+.ai-mascot-sparkle-delay {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ai-mascot-sparkle 2.1s ease-in-out 0.9s infinite;
+}
+.ai-mascot-zzz {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ai-mascot-zzz 2.6s ease-in-out infinite;
+}
+.ai-mascot-shadow-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ai-mascot-shadow-float 2.6s ease-in-out infinite;
+}
+.ai-mascot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ai-mascot-blink 3.8s ease-in-out infinite;
+}
+.ai-mascot-wave {
+  transform-box: fill-box;
+  transform-origin: 85% 65%;
+  animation: ai-mascot-wave 1.4s ease-in-out infinite;
+}
