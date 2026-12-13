@@ -553,3 +553,28 @@ html.dark .chip-tool-pill {
 .chip-send-btn:hover {
   filter: brightness(1.08);
 }
+
+.chip-history-item {
+  background-color: rgba(255, 255, 255, 0.85) !important;
+  border: 1px solid #e9d5ff !important;
+}
+.chip-history-item:hover {
+  background-color: #faf5ff !important;
+  border-color: #c084fc !important;
+}
+.chip-history-item-active {
+  background-color: #f3e8ff !important;
+  border: 1px solid #a855f7 !important;
+}
+html.dark .chip-history-item {
+  background-color: rgba(45, 24, 66, 0.72) !important;
+  border-color: rgba(168, 85, 247, 0.25) !important;
+}
+html.dark .chip-history-item:hover {
+  background-color: rgba(66, 33, 97, 0.9) !important;
+  border-color: rgba(192, 132, 252, 0.5) !important;
+}
+html.dark .chip-history-item-active {
+  background-color: rgba(124, 58, 237, 0.3) !important;
+  border-color: rgba(216, 180, 254, 0.65) !important;
+}
