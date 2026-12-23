@@ -280,7 +280,7 @@ export function AiAssistantDrawer() {
     setActiveSessionId(null)
     setConfirmClearAll(false)
     setHistoryOpen(false)
-    notify('All Bubu chat history cleared.', 'info', 2200)
+    notify('All G-Bot chat history cleared.', 'info', 2200)
   }
 
   function updateActionState(
@@ -314,7 +314,7 @@ export function AiAssistantDrawer() {
     const targetSessionId = activeSessionId
     setExecutingIds((prev) => ({ ...prev, [action.id]: true }))
     try {
-      const resultMsg = await executeProposedAction(action)
+      const resultMsg = await executeProposedAction(action, { navigate })
       updateActionState(targetSessionId, messageId, action.id, { status: 'confirmed', errorMessage: undefined })
       triggerHappy()
       notify(`${resultMsg} (Ctrl+Z to undo)`, 'ok', 3200)
@@ -414,7 +414,10 @@ export function AiAssistantDrawer() {
     }
 
     try {
-      const result = await runAiAgentTurn(latestSettings, history, trimmed, controller.signal)
+      const result = await runAiAgentTurn(latestSettings, history, trimmed, controller.signal, { navigate })
+      if (result.proposedActions.some((a) => a.status === 'confirmed')) {
+        triggerHappy()
+      }
       appendAssistantMessage({
         id: newId(),
         role: 'assistant',
@@ -462,7 +465,7 @@ export function AiAssistantDrawer() {
           onClick={() => setOpen(true)}
           onMouseEnter={() => setLauncherHover(true)}
           onMouseLeave={() => setLauncherHover(false)}
-          title="Open Bubu HW Assistant (Ctrl+Shift+A)"
+          title="Open G-Bot HW Assistant (Ctrl+Shift+A)"
           className="group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full chip-launcher pl-2 pr-3.5 py-1.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.97]"
         >
           <AiMascot
@@ -472,7 +475,7 @@ export function AiAssistantDrawer() {
             showSparkles={configStatus.ok}
           />
           <div className="flex flex-col items-start leading-tight">
-            <span className="text-xs font-bold text-white">Bubu</span>
+            <span className="text-xs font-bold text-white">G-Bot</span>
             <span className="text-[10px] font-medium text-white/85">
               {configStatus.ok ? 'Online · HW Assistant' : 'Sleeping · Setup Key'}
             </span>
@@ -509,12 +512,12 @@ export function AiAssistantDrawer() {
           <div className="flex items-center gap-2.5 min-w-0">
             <AiMascot mood={mascotMood} size="sm" />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white leading-tight truncate">Bubu · HW Assistant</h2>
+              <h2 className="text-sm font-bold text-white leading-tight truncate">G-Bot · HW Assistant</h2>
               <button
                 type="button"
                 onClick={openSettings}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-white/85 hover:text-white transition-colors truncate max-w-[180px]"
-                title="Click to switch between Gemini & Azure OpenAI in Settings"
+                title="Click to configure Claude API settings"
               >
                 <span
                   className={cn(
@@ -561,7 +564,7 @@ export function AiAssistantDrawer() {
               type="button"
               onClick={openSettings}
               className="p-1.5 rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition-colors"
-              title="AI Settings (Gemini / Azure OpenAI)"
+              title="Claude AI Settings"
               aria-label="AI Settings"
             >
               <Settings className="h-4 w-4" />
@@ -608,7 +611,7 @@ export function AiAssistantDrawer() {
                 <MessageSquare className="h-7 w-7 text-fuchsia-400 mx-auto" />
                 <p className="text-xs font-semibold text-slate-700">No saved conversations yet</p>
                 <p className="text-[11px] text-slate-500">
-                  Your chats with Bubu are saved automatically in this browser so you can revisit them anytime.
+                  Your chats with G-Bot are saved automatically in this browser so you can revisit them anytime.
                 </p>
               </div>
             ) : (
@@ -683,7 +686,7 @@ export function AiAssistantDrawer() {
                   </div>
                 </div>
                 <Button variant="primary" size="sm" onClick={openSettings}>
-                  <Settings className="h-3.5 w-3.5" /> Configure Gemini / Azure in Settings
+                  <Settings className="h-3.5 w-3.5" /> Configure Claude in Settings
                 </Button>
               </div>
             )}
@@ -696,7 +699,7 @@ export function AiAssistantDrawer() {
                     onClick={() => {
                       if (configStatus.ok) triggerHappy()
                     }}
-                    title={configStatus.ok ? 'Click to say hi to Bubu!' : 'Add an API key in Settings to wake Bubu'}
+                    title={configStatus.ok ? 'Click to say hi to G-Bot!' : 'Add an API key in Settings to wake G-Bot'}
                     className={cn('shrink-0 focus:outline-none', configStatus.ok && 'cursor-pointer')}
                   >
                     <AiMascot
@@ -709,12 +712,14 @@ export function AiAssistantDrawer() {
                   </button>
                   <div className="space-y-1 min-w-0">
                     <div className="font-bold text-slate-800">
-                      {configStatus.ok ? 'Hi! I’m Bubu — Awake & Ready!' : 'Zzz… Add an API key to wake me up!'}
+                      {configStatus.ok ? 'Hi! I’m G-Bot — Awake & Ready!' : 'Zzz… Add an API key to wake me up!'}
                     </div>
                     <p className="text-[11px] leading-relaxed">
                       {configStatus.ok
-                        ? 'Ask me to summarize projects & overdue items, or add/update tasks, milestones, deliverables, and quick notes. Every change shows a Confirm / Cancel card first!'
-                        : 'Once you add your Gemini (or Azure OpenAI) API key in Settings, I’ll wake up and help you manage your projects, tasks, and milestones.'}
+                        ? settings.fullControl
+                          ? 'I have full control over your projects, deliverables, tasks, milestones, suppliers, commercial records, navigation, and preferences — press Ctrl+Z anytime to undo!'
+                          : 'Ask me to summarize projects & overdue items, or propose updates to projects, tasks, milestones, deliverables, suppliers, and quick notes.'
+                        : 'Once you add your Anthropic Claude API key in Settings, I’ll wake up with full control to help you manage the entire workspace.'}
                     </p>
                   </div>
                 </div>
@@ -907,8 +912,8 @@ export function AiAssistantDrawer() {
               }}
               placeholder={
                 configStatus.ok
-                  ? 'Ask anything or say "Add a task for Project X due Friday"…'
-                  : 'Configure Gemini or Azure in Settings first…'
+                  ? 'Ask G-Bot anything — create/update/delete items, navigate pages, or switch theme…'
+                  : 'Configure Claude API key in Settings first…'
               }
               disabled={busy}
               className="flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"

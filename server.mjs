@@ -139,7 +139,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // AI Proxy endpoint (avoids browser CORS issues for Azure OpenAI & Gemini API)
+  // AI Proxy endpoint (avoids browser CORS issues for Anthropic Claude API)
   if (req.method === 'POST' && pathname === '/api/ai/chat') {
     try {
       const raw = await readRequestBody(req, 5 * 1024 * 1024)
@@ -152,7 +152,7 @@ const server = http.createServer(async (req, res) => {
       if (parsed?.headers && typeof parsed.headers === 'object') {
         for (const [k, v] of Object.entries(parsed.headers)) {
           const lower = k.toLowerCase()
-          if (typeof v === 'string' && ['x-goog-api-key', 'api-key', 'authorization'].includes(lower)) {
+          if (typeof v === 'string' && ['x-api-key', 'anthropic-version', 'authorization'].includes(lower)) {
             allowedHeaders[k] = v
           }
         }

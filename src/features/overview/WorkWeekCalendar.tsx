@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Check, CheckSquare, ChevronLeft, ChevronRight, ClipboardPaste, Copy, GripVertical, Plus, Scissors, Star, X } from 'lucide-react'
+import { AlertTriangle, Calendar, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Copy, GripVertical, Plus, Scissors, Star, X } from 'lucide-react'
 import type { Milestone, Priority, Project, Task, Workstream } from '@/types'
 import { Badge, Button, Card } from '@/components/ui'
 import { usePersistedState } from '@/hooks/usePersistedState'
@@ -201,6 +201,7 @@ export function WorkWeekCalendar({
   const [weeksToShow, setWeeksToShow] = usePersistedState<number>('npi.calendar.weeksToShow', 4)
   const clampedWeeks = Math.max(4, Math.min(10, weeksToShow))
   const [filterProject, setFilterProject] = usePersistedState<string>('npi.calendar.filterProject', '')
+  const [miniCalOpen, setMiniCalOpen] = usePersistedState<boolean>('npi.calendar.miniCalendarOpen', true)
   const [selectedPriorities, setSelectedPriorities] = useState<Priority[]>([])
   const [selectedStatuses, setSelectedStatuses] = useState<('Completed' | 'Cancelled')[]>([])
   const [filterMilestone, setFilterMilestone] = useState(false)
@@ -730,95 +731,117 @@ export function WorkWeekCalendar({
 
       {/* Split Layout: Left Compact Mini Calendar + Overdue Basket | Right 5-Day Workweek Schedule */}
       <div className="relative flex flex-col lg:block -mx-3 -mb-3 border-t border-slate-200">
-        {/* LEFT: Compact 2-Month Mini Calendar + Overdue Basket (matches right calendar height on desktop) */}
+        {/* LEFT: Compact 2-Month Mini Calendar (collapsible) + Overdue Basket (matches right calendar height on desktop) */}
         <aside className="w-full lg:absolute lg:inset-y-0 lg:left-0 lg:w-[205px] flex flex-col bg-slate-50/70 text-slate-700 p-2 border-b lg:border-b-0 lg:border-r border-slate-200 select-none">
           <div className="shrink-0">
-            {miniMonths.map((month, mIdx) => (
-              <div key={month.title} className={cn(mIdx > 0 && 'mt-2 pt-2 border-t border-slate-200')}>
-                <div className="flex items-center justify-between mb-1 px-1">
-                  {mIdx === 0 ? (
-                    <button
-                      onClick={() => shiftMonth(-1)}
-                      className="p-0.5 rounded hover:bg-slate-200 text-slate-600"
-                      title="Previous month"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </button>
-                  ) : <span className="w-4" />}
-                  <span className="text-[11px] font-bold tracking-wide text-slate-800">{month.title}</span>
-                  {mIdx === 0 ? (
-                    <button
-                      onClick={() => shiftMonth(1)}
-                      className="p-0.5 rounded hover:bg-slate-200 text-slate-600"
-                      title="Next month"
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  ) : <span className="w-4" />}
-                </div>
+            <button
+              type="button"
+              onClick={() => setMiniCalOpen((v) => !v)}
+              aria-expanded={miniCalOpen}
+              title={miniCalOpen ? 'Hide mini calendar' : 'Show mini calendar'}
+              className="w-full flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-200/70 transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
+                <span className="truncate">{miniCalOpen ? 'Mini Calendar' : miniMonths[0]?.title ?? 'Mini Calendar'}</span>
+              </span>
+              {miniCalOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              )}
+            </button>
 
-                {/* Column header: # | MO TU WE TH FR SA SU */}
-                <div className="grid grid-cols-8 text-[9px] font-semibold text-slate-500 text-center pb-0.5 border-b border-slate-200">
-                  <span className="border-r border-slate-200">#</span>
-                  {MINI_DAYS.map((d) => <span key={d}>{d}</span>)}
-                </div>
-
-                {/* Week rows */}
-                <div className="mt-0.5 space-y-0">
-                  {month.rows.map((row) => {
-                    const isDisplayedWeek = displayedMondays.has(row.mondayYmd)
-                    return (
-                      <div
-                        key={row.mondayYmd}
-                        onClick={() => setBaseMonday(row.monday)}
-                        title={`Click to start schedule at WW${String(row.ww).padStart(2, '0')} (${row.mondayYmd})`}
-                        className="grid grid-cols-8 items-center text-center text-[10px] cursor-pointer group"
-                      >
-                        {/* Workweek number column */}
-                        <span
-                          className={cn(
-                            'py-0.5 border-r border-slate-200 text-[9px] font-medium',
-                            isDisplayedWeek ? 'bg-blue-100 text-blue-800 font-bold rounded-l border-y border-l border-blue-300' : 'text-slate-400 group-hover:text-slate-700',
-                          )}
+            {miniCalOpen && (
+              <div className="mt-1">
+                {miniMonths.map((month, mIdx) => (
+                  <div key={month.title} className={cn(mIdx > 0 && 'mt-2 pt-2 border-t border-slate-200')}>
+                    <div className="flex items-center justify-between mb-1 px-1">
+                      {mIdx === 0 ? (
+                        <button
+                          onClick={() => shiftMonth(-1)}
+                          className="p-0.5 rounded hover:bg-slate-200 text-slate-600"
+                          title="Previous month"
                         >
-                          {row.ww}
-                        </span>
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                        </button>
+                      ) : <span className="w-4" />}
+                      <span className="text-[11px] font-bold tracking-wide text-slate-800">{month.title}</span>
+                      {mIdx === 0 ? (
+                        <button
+                          onClick={() => shiftMonth(1)}
+                          className="p-0.5 rounded hover:bg-slate-200 text-slate-600"
+                          title="Next month"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      ) : <span className="w-4" />}
+                    </div>
 
-                        {/* 7 days of the week; MO..FR highlighted when this workweek is displayed */}
-                        {row.days.map((d, dIdx) => {
-                          if (d.hidden) {
-                            return <span key={d.ymd} className="py-0.5" />
-                          }
-                          const isToday = d.ymd === today
-                          const inWorkweekHighlight = isDisplayedWeek && d.isWeekday
-                          const hasItems = busyDates.has(d.ymd)
-                          const isFirstHighlighted = inWorkweekHighlight && (dIdx === 0 || row.days[dIdx - 1]?.hidden)
-                          const isLastHighlighted = inWorkweekHighlight && (dIdx === 4 || row.days[dIdx + 1]?.hidden)
-                          return (
+                    {/* Column header: # | MO TU WE TH FR SA SU */}
+                    <div className="grid grid-cols-8 text-[9px] font-semibold text-slate-500 text-center pb-0.5 border-b border-slate-200">
+                      <span className="border-r border-slate-200">#</span>
+                      {MINI_DAYS.map((d) => <span key={d}>{d}</span>)}
+                    </div>
+
+                    {/* Week rows */}
+                    <div className="mt-0.5 space-y-0">
+                      {month.rows.map((row) => {
+                        const isDisplayedWeek = displayedMondays.has(row.mondayYmd)
+                        return (
+                          <div
+                            key={row.mondayYmd}
+                            onClick={() => setBaseMonday(row.monday)}
+                            title={`Click to start schedule at WW${String(row.ww).padStart(2, '0')} (${row.mondayYmd})`}
+                            className="grid grid-cols-8 items-center text-center text-[10px] cursor-pointer group"
+                          >
+                            {/* Workweek number column */}
                             <span
-                              key={d.ymd}
                               className={cn(
-                                'py-0.5 transition-colors',
-                                inWorkweekHighlight && 'bg-blue-100/75 border-y border-blue-300 text-slate-800 font-medium',
-                                isFirstHighlighted && 'border-l border-blue-300',
-                                isLastHighlighted && 'rounded-r border-r border-blue-300',
-                                !inWorkweekHighlight && 'group-hover:bg-slate-200/70',
-                                !d.inMonth && !inWorkweekHighlight && !isToday && 'text-slate-400',
-                                d.inMonth && !inWorkweekHighlight && !isToday && 'text-slate-700',
-                                hasItems && !isToday && 'font-bold text-slate-900',
-                                isToday && '!bg-blue-600 !text-white font-semibold rounded dark:!bg-sky-400 dark:!text-slate-950 dark:font-bold dark:ring-1 dark:ring-sky-200',
+                                'py-0.5 border-r border-slate-200 text-[9px] font-medium',
+                                isDisplayedWeek ? 'bg-blue-100 text-blue-800 font-bold rounded-l border-y border-l border-blue-300' : 'text-slate-400 group-hover:text-slate-700',
                               )}
                             >
-                              {d.dayNum}
+                              {row.ww}
                             </span>
-                          )
-                        })}
-                      </div>
-                    )
-                  })}
-                </div>
+
+                            {/* 7 days of the week; MO..FR highlighted when this workweek is displayed */}
+                            {row.days.map((d, dIdx) => {
+                              if (d.hidden) {
+                                return <span key={d.ymd} className="py-0.5" />
+                              }
+                              const isToday = d.ymd === today
+                              const inWorkweekHighlight = isDisplayedWeek && d.isWeekday
+                              const hasItems = busyDates.has(d.ymd)
+                              const isFirstHighlighted = inWorkweekHighlight && (dIdx === 0 || row.days[dIdx - 1]?.hidden)
+                              const isLastHighlighted = inWorkweekHighlight && (dIdx === 4 || row.days[dIdx + 1]?.hidden)
+                              return (
+                                <span
+                                  key={d.ymd}
+                                  className={cn(
+                                    'py-0.5 transition-colors',
+                                    inWorkweekHighlight && 'bg-blue-100/75 border-y border-blue-300 text-slate-800 font-medium',
+                                    isFirstHighlighted && 'border-l border-blue-300',
+                                    isLastHighlighted && 'rounded-r border-r border-blue-300',
+                                    !inWorkweekHighlight && 'group-hover:bg-slate-200/70',
+                                    !d.inMonth && !inWorkweekHighlight && !isToday && 'text-slate-400',
+                                    d.inMonth && !inWorkweekHighlight && !isToday && 'text-slate-700',
+                                    hasItems && !isToday && 'font-bold text-slate-900',
+                                    isToday && '!bg-blue-600 !text-white font-semibold rounded dark:!bg-sky-400 dark:!text-slate-950 dark:font-bold dark:ring-1 dark:ring-sky-200',
+                                  )}
+                                >
+                                  {d.dayNum}
+                                </span>
+                              )
+                            })}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
 
           {/* Overdue Basket (below mini calendar, expands to match right calendar height & scrolls) */}

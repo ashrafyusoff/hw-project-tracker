@@ -45,6 +45,7 @@ const FILTER_STORAGE_KEYS = [
   'npi.thisWeek.priorityFilter',
   'npi.calendar.weeksToShow',
   'npi.calendar.filterProject',
+  'npi.calendar.miniCalendarOpen',
   'npi.projects.search',
   'npi.projects.hwType',
   'npi.projects.status',

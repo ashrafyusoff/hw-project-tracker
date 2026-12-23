@@ -13,8 +13,7 @@ html.dark {
 }
 
 *, *::before, *::after, body, button, input, select, textarea, table, th, td, h1, h2, h3, h4, .font-mono {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif !important;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif !important;
   font-variant-numeric: tabular-nums;
 }
 

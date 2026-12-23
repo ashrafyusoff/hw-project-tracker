@@ -1,5 +1,5 @@
 import type { AiSettings } from './aiSettings'
-import { isAiConfigured } from './aiSettings'
+import { DEFAULT_AI_SETTINGS, isAiConfigured } from './aiSettings'
 
 export interface AiToolSchema {
   name: string
@@ -22,8 +22,6 @@ export interface AiToolCall {
   id: string
   name: string
   args: Record<string, unknown>
-  /** Preserved when Gemini 2.5+ attaches a thoughtSignature to a functionCall part */
-  thoughtSignature?: string
 }
 
 export type AiConversationMessage =
@@ -36,110 +34,88 @@ export interface AiModelResponse {
   toolCalls: AiToolCall[]
 }
 
-// ---------- Gemini REST format helpers ----------
+export const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
+export const ANTHROPIC_API_VERSION = '2023-06-01'
 
-function toGeminiSchema(schema: AiToolSchema['parameters']) {
-  const properties: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(schema.properties)) {
-    properties[k] = {
-      type: v.type.toUpperCase(),
-      description: v.description,
-      ...(v.enum ? { enum: [...v.enum] } : {}),
-    }
-  }
-  return {
-    type: 'OBJECT',
-    properties,
-    ...(schema.required && schema.required.length > 0 ? { required: schema.required } : {}),
-  }
-}
+// ---------- Anthropic Claude Messages API helpers ----------
 
-export function buildGeminiRequestBody(
+export function buildClaudeRequestBody(
+  model: string,
   systemPrompt: string,
   messages: AiConversationMessage[],
   tools: AiToolSchema[],
 ) {
-  const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = []
+  const claudeMessages: Array<{
+    role: 'user' | 'assistant'
+    content: string | Array<Record<string, unknown>>
+  }> = []
 
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]
     if (m.role === 'user') {
-      contents.push({ role: 'user', parts: [{ text: m.text }] })
+      claudeMessages.push({ role: 'user', content: m.text })
     } else if (m.role === 'assistant') {
-      const parts: Array<Record<string, unknown>> = []
-      if (m.text) parts.push({ text: m.text })
+      const blocks: Array<Record<string, unknown>> = []
+      if (m.text && m.text.trim()) {
+        blocks.push({ type: 'text', text: m.text })
+      }
       if (m.toolCalls && m.toolCalls.length > 0) {
         for (const tc of m.toolCalls) {
-          const part: Record<string, unknown> = {
-            functionCall: { name: tc.name, args: tc.args ?? {} },
-          }
-          if (tc.thoughtSignature) {
-            part.thoughtSignature = tc.thoughtSignature
-          }
-          parts.push(part)
+          blocks.push({
+            type: 'tool_use',
+            id: tc.id,
+            name: tc.name,
+            input: tc.args ?? {},
+          })
         }
       }
-      if (parts.length > 0) {
-        contents.push({ role: 'model', parts })
+      if (blocks.length > 0) {
+        claudeMessages.push({ role: 'assistant', content: blocks })
       }
     } else if (m.role === 'tool') {
-      // Group consecutive tool responses into a single 'user' turn for Gemini
-      const parts: Array<Record<string, unknown>> = []
+      // Group consecutive tool_result blocks into a single 'user' message as required by Anthropic
+      const blocks: Array<Record<string, unknown>> = []
       let j = i
       while (j < messages.length && messages[j].role === 'tool') {
         const tm = messages[j] as Extract<AiConversationMessage, { role: 'tool' }>
-        const responseObj =
-          tm.result !== null && typeof tm.result === 'object' && !Array.isArray(tm.result)
-            ? tm.result
-            : { output: tm.result }
-        parts.push({
-          functionResponse: {
-            name: tm.name,
-            response: responseObj,
-          },
+        blocks.push({
+          type: 'tool_result',
+          tool_use_id: tm.toolCallId,
+          content: typeof tm.result === 'string' ? tm.result : JSON.stringify(tm.result),
         })
         j++
       }
       i = j - 1
-      contents.push({ role: 'user', parts })
+      claudeMessages.push({ role: 'user', content: blocks })
     }
   }
 
   return {
-    systemInstruction: { parts: [{ text: systemPrompt }] },
-    contents,
+    model: model.trim() || DEFAULT_AI_SETTINGS.claudeModel,
+    max_tokens: 4096,
+    temperature: 0.2,
+    system: systemPrompt,
+    messages: claudeMessages,
     ...(tools.length > 0
       ? {
-          tools: [
-            {
-              functionDeclarations: tools.map((t) => ({
-                name: t.name,
-                description: t.description,
-                parameters: toGeminiSchema(t.parameters),
-              })),
-            },
-          ],
-          toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
+          tools: tools.map((t) => ({
+            name: t.name,
+            description: t.description,
+            input_schema: t.parameters,
+          })),
         }
       : {}),
-    generationConfig: {
-      temperature: 0.2,
-    },
   }
 }
 
-export function parseGeminiResponse(data: unknown): AiModelResponse {
+export function parseClaudeResponse(data: unknown): AiModelResponse {
   const payload = data as {
-    candidates?: Array<{
-      content?: {
-        parts?: Array<{
-          text?: string
-          thought?: boolean
-          thoughtSignature?: string
-          functionCall?: { name?: string; args?: Record<string, unknown> }
-        }>
-      }
-      finishReason?: string
+    content?: Array<{
+      type?: string
+      text?: string
+      id?: string
+      name?: string
+      input?: Record<string, unknown>
     }>
     error?: { message?: string }
   }
@@ -148,23 +124,18 @@ export function parseGeminiResponse(data: unknown): AiModelResponse {
     throw new Error(payload.error.message)
   }
 
-  const parts = payload?.candidates?.[0]?.content?.parts ?? []
+  const blocks = payload?.content ?? []
   const textParts: string[] = []
   const toolCalls: AiToolCall[] = []
 
-  parts.forEach((p, idx) => {
-    if (p.thought) return
-    if (typeof p.text === 'string' && p.text.trim()) {
-      textParts.push(p.text)
-    }
-    if (p.functionCall?.name) {
+  blocks.forEach((b, idx) => {
+    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+      textParts.push(b.text)
+    } else if (b.type === 'tool_use' && b.name) {
       toolCalls.push({
-        id: `gemini-call-${Date.now()}-${idx}`,
-        name: p.functionCall.name,
-        args: (p.functionCall.args && typeof p.functionCall.args === 'object'
-          ? p.functionCall.args
-          : {}) as Record<string, unknown>,
-        ...(p.thoughtSignature ? { thoughtSignature: p.thoughtSignature } : {}),
+        id: b.id || `claude-call-${Date.now()}-${idx}`,
+        name: b.name,
+        args: (b.input && typeof b.input === 'object' ? b.input : {}) as Record<string, unknown>,
       })
     }
   })
@@ -173,115 +144,6 @@ export function parseGeminiResponse(data: unknown): AiModelResponse {
     text: textParts.join('\n').trim(),
     toolCalls,
   }
-}
-
-// ---------- Azure OpenAI REST format helpers ----------
-
-export function buildAzureEndpointUrl(settings: AiSettings): string {
-  const base = settings.azureEndpoint.trim().replace(/\/+$/, '')
-  const deployment = encodeURIComponent(settings.azureDeployment.trim())
-  const apiVersion = encodeURIComponent(settings.azureApiVersion.trim() || '2024-10-21')
-  // Allow user to paste either the resource root OR a full chat/completions URL
-  if (/\/chat\/completions(\?|$)/i.test(base)) {
-    return base.includes('api-version=') ? base : `${base}${base.includes('?') ? '&' : '?'}api-version=${apiVersion}`
-  }
-  return `${base}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`
-}
-
-export function buildAzureRequestBody(
-  systemPrompt: string,
-  messages: AiConversationMessage[],
-  tools: AiToolSchema[],
-) {
-  const openAiMessages: Array<Record<string, unknown>> = [{ role: 'system', content: systemPrompt }]
-
-  for (const m of messages) {
-    if (m.role === 'user') {
-      openAiMessages.push({ role: 'user', content: m.text })
-    } else if (m.role === 'assistant') {
-      const msg: Record<string, unknown> = {
-        role: 'assistant',
-        content: m.text || null,
-      }
-      if (m.toolCalls && m.toolCalls.length > 0) {
-        msg.tool_calls = m.toolCalls.map((tc) => ({
-          id: tc.id,
-          type: 'function',
-          function: {
-            name: tc.name,
-            arguments: JSON.stringify(tc.args ?? {}),
-          },
-        }))
-      }
-      openAiMessages.push(msg)
-    } else if (m.role === 'tool') {
-      openAiMessages.push({
-        role: 'tool',
-        tool_call_id: m.toolCallId,
-        content: JSON.stringify(m.result),
-      })
-    }
-  }
-
-  return {
-    messages: openAiMessages,
-    temperature: 0.2,
-    ...(tools.length > 0
-      ? {
-          tools: tools.map((t) => ({
-            type: 'function',
-            function: {
-              name: t.name,
-              description: t.description,
-              parameters: t.parameters,
-            },
-          })),
-          tool_choice: 'auto',
-        }
-      : {}),
-  }
-}
-
-export function parseAzureResponse(data: unknown): AiModelResponse {
-  const payload = data as {
-    choices?: Array<{
-      message?: {
-        content?: string | null
-        tool_calls?: Array<{
-          id?: string
-          function?: { name?: string; arguments?: string }
-        }>
-      }
-    }>
-    error?: { message?: string }
-  }
-
-  if (payload?.error?.message) {
-    throw new Error(payload.error.message)
-  }
-
-  const msg = payload?.choices?.[0]?.message
-  const text = (msg?.content ?? '').trim()
-  const toolCalls: AiToolCall[] = (msg?.tool_calls ?? [])
-    .filter((tc) => !!tc.function?.name)
-    .map((tc, idx) => {
-      let parsedArgs: Record<string, unknown> = {}
-      if (tc.function?.arguments) {
-        try {
-          const parsed = JSON.parse(tc.function.arguments)
-          if (parsed && typeof parsed === 'object') parsedArgs = parsed as Record<string, unknown>
-        } catch {
-          parsedArgs = {}
-        }
-      }
-      return {
-        id: tc.id || `azure-call-${Date.now()}-${idx}`,
-        name: tc.function!.name!,
-        args: parsedArgs,
-      }
-    })
-
-  return { text, toolCalls }
 }
 
 // ---------- Transport (Proxy-first with direct fallback) ----------
@@ -325,7 +187,6 @@ async function sendRequest(
   headers: Record<string, string>,
   body: unknown,
   useProxy: boolean,
-  provider: 'gemini' | 'azure',
   signal?: AbortSignal,
 ): Promise<unknown> {
   if (useProxy) {
@@ -339,11 +200,15 @@ async function sendRequest(
     }
   }
 
-  // Fallback to direct browser fetch
+  // Fallback to direct browser fetch (Anthropic supports CORS when this header is sent)
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
+      headers: {
+        'Content-Type': 'application/json',
+        'anthropic-dangerous-direct-browser-access': 'true',
+        ...headers,
+      },
       body: JSON.stringify(body),
       signal,
     })
@@ -360,9 +225,9 @@ async function sendRequest(
     return data
   } catch (err) {
     if (signal?.aborted) throw err
-    if (err instanceof TypeError && provider === 'azure') {
+    if (err instanceof TypeError) {
       throw new Error(
-        'Could not reach Azure OpenAI directly from the browser (likely CORS or corporate proxy). Run "node server.mjs" (or start-app.bat) so requests route through the local proxy.',
+        'Could not reach Anthropic Claude API from the browser (network/CORS error). Make sure "node server.mjs" (or start-app.bat) is running so requests route through the local proxy.',
       )
     }
     throw err
@@ -374,8 +239,8 @@ function extractErrorMessage(data: unknown, rawText: string, status: number): st
   if (typeof obj?.error === 'string' && obj.error) return obj.error
   if (typeof obj?.error === 'object' && obj?.error?.message) return obj.error.message
   if (obj?.message) return obj.message
-  if (rawText) return `AI API error (${status}): ${rawText.slice(0, 220)}`
-  return `AI API request failed with HTTP ${status}.`
+  if (rawText) return `Claude API error (${status}): ${rawText.slice(0, 220)}`
+  return `Claude API request failed with HTTP ${status}.`
 }
 
 // ---------- Unified Public API ----------
@@ -389,26 +254,16 @@ export async function callAiModel(
 ): Promise<AiModelResponse> {
   const check = isAiConfigured(settings)
   if (!check.ok) {
-    throw new Error(check.reason || 'AI provider is not configured.')
+    throw new Error(check.reason || 'Claude API is not configured.')
   }
 
-  if (settings.provider === 'gemini') {
-    const apiKey = settings.geminiApiKey.trim()
-    const model = encodeURIComponent(settings.geminiModel.trim() || 'gemini-3.5-flash-lite')
-    // Google AI Studio issues both modern "AQ." keys and legacy "AIza..." keys for the Gemini Developer API (free tier)
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
-    const headers = { 'x-goog-api-key': apiKey }
-    const body = buildGeminiRequestBody(systemPrompt, messages, tools)
-    const data = await sendRequest(url, headers, body, settings.useProxy, 'gemini', signal)
-    return parseGeminiResponse(data)
+  const headers = {
+    'x-api-key': settings.claudeApiKey.trim(),
+    'anthropic-version': ANTHROPIC_API_VERSION,
   }
-
-  // Microsoft Azure OpenAI
-  const url = buildAzureEndpointUrl(settings)
-  const headers = { 'api-key': settings.azureApiKey.trim() }
-  const body = buildAzureRequestBody(systemPrompt, messages, tools)
-  const data = await sendRequest(url, headers, body, settings.useProxy, 'azure', signal)
-  return parseAzureResponse(data)
+  const body = buildClaudeRequestBody(settings.claudeModel, systemPrompt, messages, tools)
+  const data = await sendRequest(ANTHROPIC_API_URL, headers, body, settings.useProxy, signal)
+  return parseClaudeResponse(data)
 }
 
 export async function testAiConnection(settings: AiSettings): Promise<string> {
@@ -418,5 +273,5 @@ export async function testAiConnection(settings: AiSettings): Promise<string> {
     [{ role: 'user', text: 'Ping' }],
     [],
   )
-  return response.text || 'Connected successfully!'
+  return response.text || 'Connected to Claude successfully!'
 }
