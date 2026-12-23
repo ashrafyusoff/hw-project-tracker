@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CheckSquare, Cpu, FolderKanban, Plus, Square, StickyNote, Trash2 } from 'lucide-react'
 import { useTable } from '@/hooks/useTable'
@@ -42,30 +42,6 @@ export function OverviewPage() {
     { id: 'sample-note-2', text: 'Follow up PCB impedance coupon report with vendor', done: false, createdAt: todayStr() },
   ])
   const [newNoteText, setNewNoteText] = useState('')
-  const radarTabBtnRef = useRef<HTMLButtonElement>(null)
-  const notesTabBtnRef = useRef<HTMLButtonElement>(null)
-  const [widgetPill, setWidgetPill] = useState<{ left: number; width: number; height: number; ready: boolean }>({
-    left: 0,
-    width: 0,
-    height: 0,
-    ready: false,
-  })
-
-  useLayoutEffect(() => {
-    const update = () => {
-      const btn = leftWidgetTab === 'radar' ? radarTabBtnRef.current : notesTabBtnRef.current
-      if (!btn) return
-      setWidgetPill({
-        left: btn.offsetLeft,
-        width: btn.offsetWidth,
-        height: btn.offsetHeight,
-        ready: true,
-      })
-    }
-    update()
-    const raf = requestAnimationFrame(update)
-    return () => cancelAnimationFrame(raf)
-  }, [leftWidgetTab, projects?.length, workstreams?.length, quickNotes.length])
 
   const npiProjects = useMemo(() => (projects ?? []).filter((p) => !p.isNonNpi), [projects])
   const projectById = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p])), [projects])
@@ -156,36 +132,25 @@ export function OverviewPage() {
           title="Hardware Delivery Radar & Quick Pinboard"
           className="[&>div]:!p-3"
           action={
-            <div className="relative inline-flex items-center rounded-full liquid-glass-pill p-1 text-[11px]">
-              {widgetPill.ready && (
-                <div
-                  aria-hidden="true"
-                  style={{
-                    transform: `translate3d(${widgetPill.left}px, 0, 0)`,
-                    width: widgetPill.width,
-                    height: widgetPill.height,
-                    transition:
-                      'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 300ms cubic-bezier(0.22, 1, 0.36, 1)',
-                  }}
-                  className="pointer-events-none absolute left-0 top-1 rounded-full bg-primary shadow-sm ring-1 ring-white/25"
-                />
-              )}
+            <div className="inline-flex items-center rounded-full liquid-glass-pill p-1 text-[11px]">
               <button
-                ref={radarTabBtnRef}
                 type="button"
                 onClick={() => setLeftWidgetTab('radar')}
-                className={`relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold transition-colors duration-200 ${
-                  leftWidgetTab === 'radar' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold transition-colors duration-100 ${
+                  leftWidgetTab === 'radar'
+                    ? 'bg-primary text-white shadow-sm ring-1 ring-white/25'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Cpu className="h-3 w-3" /> HW Delivery Radar ({commercialRows.length})
               </button>
               <button
-                ref={notesTabBtnRef}
                 type="button"
                 onClick={() => setLeftWidgetTab('notes')}
-                className={`relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold transition-colors duration-200 ${
-                  leftWidgetTab === 'notes' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold transition-colors duration-100 ${
+                  leftWidgetTab === 'notes'
+                    ? 'bg-primary text-white shadow-sm ring-1 ring-white/25'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <StickyNote className="h-3 w-3" /> Quick Pinboard ({quickNotes.filter((n) => !n.done).length})

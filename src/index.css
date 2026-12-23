@@ -118,17 +118,30 @@ html.dark .bg-white\/95 {
   background-color: rgba(30, 41, 59, 0.9) !important;
 }
 html.dark .bg-slate-50,
+html.dark .bg-slate-50\/30,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/45,
 html.dark .bg-slate-50\/50,
 html.dark .bg-slate-50\/60,
 html.dark .bg-slate-50\/70,
 html.dark .bg-slate-50\/75,
-html.dark .bg-slate-50\/80 {
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/90 {
   background-color: #162032 !important;
 }
-html.dark .bg-slate-100 {
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/50,
+html.dark .bg-slate-100\/60,
+html.dark .bg-slate-100\/70,
+html.dark .bg-slate-100\/80 {
   background-color: #273549 !important;
 }
-html.dark .bg-slate-200 {
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/40,
+html.dark .bg-slate-200\/50,
+html.dark .bg-slate-200\/60,
+html.dark .bg-slate-200\/70,
+html.dark .bg-slate-200\/80 {
   background-color: #334155 !important;
 }
 html.dark .hover\:bg-slate-50:hover,
