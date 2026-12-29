@@ -4,12 +4,14 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ClipboardList,
   Database,
   History,
   Loader2,
   MessageSquare,
   Mic,
   MicOff,
+  Play,
   Plus,
   Send,
   Settings,
@@ -18,10 +20,11 @@ import {
   Trash2,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react'
 import { Badge, Button } from '@/components/ui'
 import { AiMascot, type MascotMood } from './AiMascot'
-import { runAiAgentTurn } from '@/services/ai/aiAgent'
+import { runAiAgentTurn, type AiAgentMode } from '@/services/ai/aiAgent'
 import {
   deriveSessionTitle,
   formatRelativeTime,
@@ -49,42 +52,11 @@ import { cn, newId, nowIso } from '@/utils/helpers'
 import { errorMessage } from '@/utils/validation'
 
 const STARTER_PROMPTS = [
+  'Help me plan a new NPI hardware project with deliverables and timeline',
   'Summarize my overdue tasks and upcoming deadlines this week',
   'List all active projects and their progress',
   'Add a quick task: Follow up with PCB supplier on lead time',
-  'Add a high-priority task "Review schematic checklist" due this Friday',
 ]
-
-const LAUNCHER_POS_KEY = 'npi.ai.launcherPos'
-const ORB_SIZE = 56
-const ORB_MARGIN = 12
-const DRAG_THRESHOLD = 6
-
-function clampLauncherPos(x: number, y: number): { x: number; y: number } {
-  if (typeof window === 'undefined') return { x, y }
-  const maxX = Math.max(ORB_MARGIN, window.innerWidth - ORB_SIZE - ORB_MARGIN)
-  const maxY = Math.max(ORB_MARGIN, window.innerHeight - ORB_SIZE - ORB_MARGIN)
-  return {
-    x: Math.min(maxX, Math.max(ORB_MARGIN, Math.round(x))),
-    y: Math.min(maxY, Math.max(ORB_MARGIN, Math.round(y))),
-  }
-}
-
-function loadLauncherPos(): { x: number; y: number } {
-  if (typeof window === 'undefined') return { x: 20, y: 20 }
-  const fallback = clampLauncherPos(window.innerWidth - ORB_SIZE - 20, window.innerHeight - ORB_SIZE - 20)
-  try {
-    const raw = window.localStorage.getItem(LAUNCHER_POS_KEY)
-    if (!raw) return fallback
-    const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown }
-    if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-      return clampLauncherPos(parsed.x, parsed.y)
-    }
-    return fallback
-  } catch {
-    return fallback
-  }
-}
 
 // Minimal safe inline formatting (**bold** and `code`) without raw HTML injection
 function renderInline(line: string) {
@@ -114,7 +86,7 @@ function FormattedText({ text }: { text: string }) {
         if (/^[-*•]\s+/.test(trimmed)) {
           return (
             <div key={idx} className="flex items-start gap-1.5 pl-1">
-              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#e86a4a] shrink-0" />
+              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-slate-500 shrink-0" />
               <span>{renderInline(trimmed.replace(/^[-*•]\s+/, ''))}</span>
             </div>
           )
@@ -149,8 +121,7 @@ export function AiAssistantDrawer() {
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [settings, setSettings] = useState<AiSettings>(() => loadAiSettings())
   const [serverStatus, setServerStatus] = useState<ServerAiStatus>(() => getCachedServerAiStatus())
-  const [launcherPos, setLauncherPos] = useState<{ x: number; y: number }>(() => loadLauncherPos())
-  const [draggingOrb, setDraggingOrb] = useState(false)
+  const [agentMode, setAgentMode] = useState<AiAgentMode>('plan')
 
   // Persistent multi-session chat history (saved locally in browser localStorage)
   const [sessions, setSessions] = useState<AiChatSession[]>(() => loadChatSessions())
@@ -174,20 +145,10 @@ export function AiAssistantDrawer() {
   const clearAllTimerRef = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const dragRef = useRef<{
-    active: boolean
-    moved: boolean
-    startX: number
-    startY: number
-    origX: number
-    origY: number
-    latestX: number
-    latestY: number
-  } | null>(null)
-  const suppressClickRef = useRef(false)
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? null
   const messages: AiChatMessage[] = activeSession?.messages ?? []
+  const hasAssistantReply = messages.some((m) => m.role === 'assistant' && !m.isError)
 
   const speechSupported = !!getSpeechRecognitionCtor()
   const configStatus = isAiConfigured(settings, serverStatus)
@@ -238,15 +199,6 @@ export function AiAssistantDrawer() {
       window.removeEventListener(AI_SETTINGS_EVENT, syncSettings)
       window.removeEventListener(AI_SERVER_STATUS_EVENT, syncServer)
     }
-  }, [])
-
-  // Keep draggable launcher orb safely inside viewport on window resize
-  useEffect(() => {
-    const onResize = () => {
-      setLauncherPos((prev) => clampLauncherPos(prev.x, prev.y))
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
   }, [])
 
   // Keyboard shortcut: Ctrl+Shift+A to toggle, Esc to close
@@ -310,6 +262,7 @@ export function AiAssistantDrawer() {
   function startNewChat() {
     if (busy) handleStop()
     setActiveSessionId(null)
+    setAgentMode('plan')
     setHistoryOpen(false)
     setConfirmClearAll(false)
     setTimeout(() => inputRef.current?.focus(), 60)
@@ -408,14 +361,15 @@ export function AiAssistantDrawer() {
     updateActionState(activeSessionId, messageId, actionId, { status: 'cancelled' })
   }
 
-  async function sendMessage(overrideText?: string) {
+  async function sendMessage(overrideText?: string, overrideMode?: AiAgentMode) {
     const trimmed = (overrideText ?? input).trim()
     if (!trimmed || busy) return
     if (listening) stopVoice()
 
+    const activeMode = overrideMode ?? agentMode
     const latestSettings = loadAiSettings()
     setSettings(latestSettings)
-    const check = isAiConfigured(latestSettings)
+    const check = isAiConfigured(latestSettings, serverStatus)
     if (!check.ok) {
       notify(check.reason || 'Configure your AI provider in Settings first.', 'err')
       return
@@ -478,7 +432,7 @@ export function AiAssistantDrawer() {
     }
 
     try {
-      const result = await runAiAgentTurn(latestSettings, history, trimmed, controller.signal, { navigate })
+      const result = await runAiAgentTurn(latestSettings, history, trimmed, controller.signal, { navigate }, activeMode)
       if (result.proposedActions.some((a) => a.status === 'confirmed')) {
         triggerHappy()
       }
@@ -520,98 +474,34 @@ export function AiAssistantDrawer() {
     navigate('/settings')
   }
 
-  function handleOrbPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
-    if (e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    dragRef.current = {
-      active: true,
-      moved: false,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: launcherPos.x,
-      origY: launcherPos.y,
-      latestX: launcherPos.x,
-      latestY: launcherPos.y,
-    }
-  }
-
-  function handleOrbPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
-    const d = dragRef.current
-    if (!d || !d.active) return
-    const dx = e.clientX - d.startX
-    const dy = e.clientY - d.startY
-    if (!d.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
-      d.moved = true
-      setDraggingOrb(true)
-    }
-    if (d.moved) {
-      const next = clampLauncherPos(d.origX + dx, d.origY + dy)
-      d.latestX = next.x
-      d.latestY = next.y
-      setLauncherPos(next)
-    }
-  }
-
-  function handleOrbPointerEnd(e: React.PointerEvent<HTMLButtonElement>) {
-    const d = dragRef.current
-    if (!d) return
-    dragRef.current = null
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    }
-    if (d.moved) {
-      suppressClickRef.current = true
-      setDraggingOrb(false)
-      try {
-        window.localStorage.setItem(LAUNCHER_POS_KEY, JSON.stringify({ x: d.latestX, y: d.latestY }))
-      } catch {
-        // Ignore storage quota errors
-      }
-      window.setTimeout(() => {
-        suppressClickRef.current = false
-      }, 0)
-    }
-  }
-
   return (
     <>
-      {/* Freely Draggable Compact Floating Peach Orb Launcher */}
+      {/* Fixed Bottom-Right Compact Peach Orb Launcher */}
       {!open && (
         <button
           type="button"
-          onPointerDown={handleOrbPointerDown}
-          onPointerMove={handleOrbPointerMove}
-          onPointerUp={handleOrbPointerEnd}
-          onPointerCancel={handleOrbPointerEnd}
-          onClick={() => {
-            if (suppressClickRef.current) return
-            setOpen(true)
-          }}
+          onClick={() => setOpen(true)}
           onMouseEnter={() => setLauncherHover(true)}
           onMouseLeave={() => setLauncherHover(false)}
-          style={{ left: `${launcherPos.x}px`, top: `${launcherPos.y}px`, touchAction: 'none' }}
           title={
             configStatus.ok
-              ? 'G-Bot · Click to open (Ctrl+Shift+A) · Drag to move'
-              : 'G-Bot (Sleeping · Setup Claude API Key) · Click to open · Drag to move'
+              ? 'Open G-Bot HW Assistant (Ctrl+Shift+A)'
+              : 'G-Bot (Sleeping · Setup Claude API Key)'
           }
           aria-label="Open G-Bot HW Assistant"
-          className={cn(
-            'group fixed z-40 flex h-14 w-14 items-center justify-center rounded-full chip-launcher select-none transition-transform duration-150',
-            draggingOrb ? 'cursor-grabbing scale-105' : 'cursor-grab hover:scale-105 active:scale-95',
-          )}
+          className="group fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full chip-launcher select-none transition-transform duration-150 hover:scale-105 active:scale-95"
         >
           <AiMascot
-            mood={configStatus.ok ? (launcherHover && !draggingOrb ? 'happy' : 'idle') : 'sleeping'}
+            mood={configStatus.ok ? (launcherHover ? 'happy' : 'idle') : 'sleeping'}
             size="md"
-            waving={configStatus.ok && launcherHover && !draggingOrb}
-            showSparkles={configStatus.ok && !draggingOrb}
-            trackCursor={!draggingOrb}
+            waving={configStatus.ok && launcherHover}
+            showSparkles={configStatus.ok}
+            trackCursor
           />
           <span
             aria-hidden="true"
             className={cn(
-              'pointer-events-none absolute bottom-0.5 right-0.5 h-3 w-3 rounded-full ring-2 ring-white dark:ring-slate-900',
+              'pointer-events-none absolute bottom-0.5 right-0.5 h-3 w-3 rounded-full ring-2 ring-slate-900',
               configStatus.ok ? 'bg-emerald-400' : 'bg-amber-400',
             )}
           />
@@ -675,7 +565,7 @@ export function AiAssistantDrawer() {
             >
               <History className="h-4 w-4" />
               {sessions.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-white text-[9px] font-bold text-[#c84b31] px-1">
+                <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-white text-[9px] font-bold text-slate-900 px-1">
                   {sessions.length}
                 </span>
               )}
@@ -715,7 +605,7 @@ export function AiAssistantDrawer() {
           <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <History className="h-4 w-4 text-[#e86a4a]" />
+                <History className="h-4 w-4 text-slate-600" />
                 <h3 className="text-xs font-bold text-slate-800">Saved Chats ({sessions.length})</h3>
               </div>
               <div className="flex items-center gap-1.5">
@@ -737,7 +627,7 @@ export function AiAssistantDrawer() {
 
             {sessions.length === 0 ? (
               <div className="rounded-2xl chip-welcome-card p-6 text-center space-y-2">
-                <MessageSquare className="h-7 w-7 text-[#f4845f] mx-auto" />
+                <MessageSquare className="h-7 w-7 text-slate-400 mx-auto" />
                 <p className="text-xs font-semibold text-slate-700">No saved conversations yet</p>
                 <p className="text-[11px] text-slate-500">
                   Your chats with G-Bot are saved automatically in this browser so you can revisit them anytime.
@@ -845,10 +735,12 @@ export function AiAssistantDrawer() {
                     </div>
                     <p className="text-[11px] leading-relaxed">
                       {configStatus.ok
-                        ? settings.fullControl
-                          ? 'I have full control over your projects, deliverables, tasks, milestones, suppliers, commercial records, navigation, and preferences — press Ctrl+Z anytime to undo!'
-                          : 'Ask me to summarize projects & overdue items, or propose updates to projects, tasks, milestones, deliverables, suppliers, and quick notes.'
-                        : 'Once you add your Anthropic Claude API key in Settings, I’ll wake up with full control to help you manage the entire workspace.'}
+                        ? agentMode === 'plan'
+                          ? 'Currently in Plan mode (read-only). Tell me your project, deliverables, and timeline — I’ll ask clarifying questions and draft a detailed plan before you switch to Act to execute!'
+                          : settings.fullControl
+                            ? 'Act mode is active: I can execute your plan live across projects, deliverables, tasks, milestones, suppliers, commercial records, and Quick Tasks — press Ctrl+Z anytime to undo!'
+                            : 'Act mode is active (Confirmation): I’ll queue proposed updates for you to review and confirm before saving.'
+                        : 'Once you add your Anthropic Claude API key in Settings (or .env), I’ll wake up to help you plan and execute your projects.'}
                     </p>
                   </div>
                 </div>
@@ -1026,7 +918,63 @@ export function AiAssistantDrawer() {
         )}
 
         {/* Composer Footer */}
-        <footer className="chip-drawer-footer p-3 shrink-0">
+        <footer className="chip-drawer-footer p-3 shrink-0 space-y-2">
+          {/* Plan / Act Mode Toggle Bar */}
+          <div className="flex items-center justify-between gap-2">
+            <div
+              role="group"
+              aria-label="G-Bot mode"
+              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800/90 p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                onClick={() => setAgentMode('plan')}
+                disabled={busy}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition-colors',
+                  agentMode === 'plan'
+                    ? 'bg-slate-800 text-white shadow-sm dark:bg-slate-200 dark:text-slate-900'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
+                )}
+                title="Plan Mode (Read-Only): G-Bot asks clarifying questions and drafts a detailed plan before making any changes"
+              >
+                <ClipboardList className="h-3 w-3" /> Plan
+              </button>
+              <button
+                type="button"
+                onClick={() => setAgentMode('act')}
+                disabled={busy}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition-colors',
+                  agentMode === 'act'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
+                )}
+                title="Act Mode (Execution): G-Bot executes your plan and updates projects, deliverables, tasks, and milestones"
+              >
+                <Zap className="h-3 w-3" /> Act
+              </button>
+            </div>
+
+            {agentMode === 'plan' && hasAssistantReply && configStatus.ok && !busy ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAgentMode('act')
+                  void sendMessage('Execute the agreed plan above.', 'act')
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 transition-colors shadow-sm"
+                title="Switch to Act mode and execute the finalized plan"
+              >
+                <Play className="h-3 w-3" /> Switch to Act &amp; Execute
+              </button>
+            ) : (
+              <span className="text-[10px] font-medium text-slate-500">
+                {agentMode === 'plan' ? 'Read-only · Ask & Plan' : 'Live · Execute Changes'}
+              </span>
+            )}
+          </div>
+
           <div className="flex items-end gap-1.5">
             <textarea
               ref={inputRef}
@@ -1040,9 +988,11 @@ export function AiAssistantDrawer() {
                 }
               }}
               placeholder={
-                configStatus.ok
-                  ? 'Ask G-Bot anything — create/update/delete items, navigate pages, or switch theme…'
-                  : 'Configure Claude API key in Settings first…'
+                !configStatus.ok
+                  ? 'Configure Claude API key in Settings (or .env) first…'
+                  : agentMode === 'plan'
+                    ? 'Describe your project, deliverables, or timeline — G-Bot will ask questions & draft a plan…'
+                    : 'Ready to execute — tell G-Bot to run the plan or make live updates…'
               }
               disabled={busy}
               className="flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"

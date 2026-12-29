@@ -478,120 +478,128 @@ html.dark .text-primary {
   animation: ai-mascot-wave 1.4s ease-in-out infinite;
 }
 
-/* Warm Peach / Coral G-Bot AI Assistant styling (matches the peach OpenBot mascot) */
+/* High-Contrast Deep Slate / Charcoal G-Bot styling (makes the warm peach mascot pop crisply) */
 .chip-launcher {
-  background: radial-gradient(circle at 32% 28%, rgba(255, 245, 240, 0.95) 0%, rgba(255, 228, 214, 0.92) 100%) !important;
-  border: 1.5px solid rgba(244, 132, 95, 0.45) !important;
-  box-shadow: 0 10px 26px rgba(232, 106, 74, 0.28), 0 2px 8px rgba(15, 23, 42, 0.14) !important;
+  background: radial-gradient(circle at 32% 28%, #334155 0%, #0f172a 100%) !important;
+  border: 1.5px solid rgba(255, 176, 144, 0.55) !important;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.34), 0 2px 8px rgba(15, 23, 42, 0.2) !important;
 }
 .chip-launcher:hover {
-  box-shadow: 0 12px 30px rgba(232, 106, 74, 0.38), 0 3px 10px rgba(15, 23, 42, 0.18) !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.44), 0 0 0 2px rgba(255, 176, 144, 0.4) !important;
 }
 html.dark .chip-launcher {
-  background: radial-gradient(circle at 32% 28%, rgba(56, 36, 31, 0.94) 0%, rgba(36, 23, 20, 0.96) 100%) !important;
-  border-color: rgba(255, 176, 144, 0.45) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 176, 144, 0.2) !important;
+  background: radial-gradient(circle at 32% 28%, #1e293b 0%, #020617 100%) !important;
+  border-color: rgba(255, 176, 144, 0.6) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 176, 144, 0.28) !important;
 }
 
 .chip-drawer {
-  background: linear-gradient(180deg, #fffaf7 0%, #fff4ee 100%) !important;
-  border: 1px solid #ffd4c2 !important;
-  box-shadow: 0 12px 36px rgba(232, 106, 74, 0.18), 0 2px 8px rgba(15, 23, 42, 0.12) !important;
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 14px 38px rgba(15, 23, 42, 0.2), 0 2px 8px rgba(15, 23, 42, 0.12) !important;
 }
 html.dark .chip-drawer {
-  background: linear-gradient(180deg, #211715 0%, #2a1c18 100%) !important;
-  border-color: #6e3b2e !important;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(244, 132, 95, 0.2) !important;
+  background: linear-gradient(180deg, #0f172a 0%, #111827 100%) !important;
+  border-color: #334155 !important;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(148, 163, 184, 0.16) !important;
 }
 
 .chip-drawer-header {
-  background: linear-gradient(135deg, #f4845f 0%, #e86a4a 58%, #d9553b 100%) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
 }
 
 .chip-drawer-footer {
-  background: rgba(255, 250, 247, 0.88) !important;
-  border-top: 1px solid #ffe0d1 !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-top: 1px solid #e2e8f0 !important;
 }
 html.dark .chip-drawer-footer {
-  background: rgba(28, 19, 17, 0.92) !important;
-  border-top-color: #5c3227 !important;
+  background: rgba(15, 23, 42, 0.94) !important;
+  border-top-color: #334155 !important;
 }
 
 .chip-welcome-card {
-  background: linear-gradient(135deg, rgba(255, 176, 144, 0.16) 0%, rgba(244, 132, 95, 0.12) 100%) !important;
-  border: 1px solid #ffd8c7 !important;
+  background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%) !important;
+  border: 1px solid #cbd5e1 !important;
 }
 html.dark .chip-welcome-card {
-  background: linear-gradient(135deg, rgba(244, 132, 95, 0.16) 0%, rgba(232, 106, 74, 0.12) 100%) !important;
-  border-color: rgba(255, 176, 144, 0.3) !important;
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
 }
 
 .chip-inline-code {
-  background-color: #ffece3 !important;
-  color: #a93c23 !important;
-  border: 1px solid #ffd4c2 !important;
+  background-color: #e2e8f0 !important;
+  color: #1e293b !important;
+  border: 1px solid #cbd5e1 !important;
 }
 html.dark .chip-inline-code {
-  background-color: rgba(244, 132, 95, 0.2) !important;
-  color: #ffd4c2 !important;
-  border: 1px solid rgba(255, 176, 144, 0.32) !important;
+  background-color: rgba(148, 163, 184, 0.2) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(148, 163, 184, 0.3) !important;
 }
 
 .chip-user-bubble {
-  background: linear-gradient(135deg, #f4845f 0%, #e36243 100%) !important;
+  background: linear-gradient(135deg, #1e293b 0%, #334155 100%) !important;
+  color: #ffffff !important;
+}
+html.dark .chip-user-bubble {
+  background: linear-gradient(135deg, #334155 0%, #475569 100%) !important;
   color: #ffffff !important;
 }
 
 .chip-assistant-bubble {
   background-color: #ffffff !important;
-  border: 1px solid #ffe0d1 !important;
+  border: 1px solid #e2e8f0 !important;
 }
 html.dark .chip-assistant-bubble {
-  background-color: rgba(48, 32, 27, 0.9) !important;
-  border-color: rgba(244, 132, 95, 0.28) !important;
+  background-color: rgba(30, 41, 59, 0.92) !important;
+  border-color: rgba(148, 163, 184, 0.24) !important;
 }
 
 .chip-tool-pill {
-  background-color: #ffece3 !important;
-  border: 1px solid #ffd4c2 !important;
-  color: #a93c23 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
 }
 html.dark .chip-tool-pill {
-  background-color: rgba(244, 132, 95, 0.18) !important;
-  border-color: rgba(255, 176, 144, 0.3) !important;
-  color: #ffd8c7 !important;
+  background-color: rgba(148, 163, 184, 0.16) !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  color: #cbd5e1 !important;
 }
 
 .chip-send-btn {
-  background: linear-gradient(135deg, #f4845f 0%, #e86a4a 60%, #d9553b 100%) !important;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
   color: #ffffff !important;
 }
 .chip-send-btn:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.15);
+}
+html.dark .chip-send-btn {
+  background: linear-gradient(135deg, #475569 0%, #334155 100%) !important;
+  color: #ffffff !important;
 }
 
 .chip-history-item {
-  background-color: rgba(255, 255, 255, 0.88) !important;
-  border: 1px solid #ffe0d1 !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid #e2e8f0 !important;
 }
 .chip-history-item:hover {
-  background-color: #fff5f0 !important;
-  border-color: #f4845f !important;
+  background-color: #f8fafc !important;
+  border-color: #94a3b8 !important;
 }
 .chip-history-item-active {
-  background-color: #ffece3 !important;
-  border: 1px solid #e86a4a !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #475569 !important;
 }
 html.dark .chip-history-item {
-  background-color: rgba(48, 32, 27, 0.78) !important;
-  border-color: rgba(244, 132, 95, 0.24) !important;
+  background-color: rgba(30, 41, 59, 0.78) !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
 }
 html.dark .chip-history-item:hover {
-  background-color: rgba(68, 44, 37, 0.92) !important;
-  border-color: rgba(255, 176, 144, 0.48) !important;
+  background-color: rgba(51, 65, 85, 0.9) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
 }
 html.dark .chip-history-item-active {
-  background-color: rgba(232, 106, 74, 0.26) !important;
-  border-color: rgba(255, 176, 144, 0.62) !important;
+  background-color: rgba(71, 85, 105, 0.45) !important;
+  border-color: rgba(203, 213, 225, 0.55) !important;
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CheckSquare, Cpu, FolderKanban, Plus, Square, StickyNote, Trash2 } from 'lucide-react'
+import { CheckSquare, ChevronDown, ChevronUp, Cpu, FolderKanban, Plus, Square, StickyNote, Trash2 } from 'lucide-react'
 import { useTable } from '@/hooks/useTable'
 import { usePersistedState } from '@/hooks/usePersistedState'
 import type { Milestone, PetRecord, PoRecord, Project, ProjectStatus, Quotation, Supplier, Task, Workstream } from '@/types'
@@ -34,14 +34,15 @@ export function OverviewPage() {
   const pets = useTable<PetRecord>('petRecords')
   const pos = useTable<PoRecord>('poRecords')
 
-  // Interactive left-slot widget state (Hardware Delivery Radar + Quick Engineering Pinboard)
-  const [leftWidgetTab, setLeftWidgetTab] = usePersistedState<'radar' | 'notes'>('npi.overview.leftWidgetTab', 'radar')
+  // Overview Quick Task strip (above calendar) + HW Delivery filter state
+  const [quickTaskCollapsed, setQuickTaskCollapsed] = usePersistedState<boolean>('npi.overview.quickTaskCollapsed', false)
   const [radarFilter, setRadarFilter] = usePersistedState<RadarFilter>('npi.overview.radarFilter', 'all')
   const [quickNotes, setQuickNotes] = usePersistedState<QuickNoteItem[]>('npi.overview.quickNotes', [
     { id: 'sample-note-1', text: 'Verify socket pin pitch drawing before Friday release', done: false, createdAt: todayStr() },
     { id: 'sample-note-2', text: 'Follow up PCB impedance coupon report with vendor', done: false, createdAt: todayStr() },
   ])
   const [newNoteText, setNewNoteText] = useState('')
+  const openQuickTaskCount = quickNotes.filter((n) => !n.done).length
 
   const npiProjects = useMemo(() => (projects ?? []).filter((p) => !p.isNonNpi), [projects])
   const projectById = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p])), [projects])
@@ -115,6 +116,94 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-4">
+      {/* Compact Collapsible Quick Task Strip above the Calendar */}
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <StickyNote className="h-4 w-4 text-primary" />
+            <h2 className="text-xs font-bold text-slate-800 tracking-tight">Quick Task</h2>
+            <span className="inline-flex items-center rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
+              {openQuickTaskCount} open
+            </span>
+          </div>
+
+          <form onSubmit={addQuickNote} className="flex flex-1 min-w-[220px] items-center gap-1.5">
+            <input
+              value={newNoteText}
+              onChange={(e) => setNewNoteText(e.target.value)}
+              placeholder="Add a quick task or follow-up item…"
+              className="h-7 flex-1 rounded-md border border-slate-200 bg-slate-50/70 px-2.5 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <Button type="submit" size="sm" variant="primary" className="h-7 px-2.5 text-xs">
+              <Plus className="h-3.5 w-3.5" /> Add
+            </Button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setQuickTaskCollapsed((c) => !c)}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors shrink-0"
+            title={quickTaskCollapsed ? 'Expand Quick Task list' : 'Collapse Quick Task list'}
+            aria-expanded={!quickTaskCollapsed}
+          >
+            {quickTaskCollapsed ? (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" /> Show ({quickNotes.length})
+              </>
+            ) : (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" /> Hide
+              </>
+            )}
+          </button>
+        </div>
+
+        {!quickTaskCollapsed && (
+          <div className="mt-2 pt-2 border-t border-slate-100">
+            {quickNotes.length === 0 ? (
+              <p className="py-1 text-xs text-slate-400">No quick tasks yet. Add one above.</p>
+            ) : (
+              <ul className="grid sm:grid-cols-2 xl:grid-cols-3 gap-1.5 max-h-[124px] overflow-y-auto pr-0.5">
+                {quickNotes.map((note) => (
+                  <li
+                    key={note.id}
+                    className="group flex items-center justify-between gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/60 px-2.5 py-1.5 text-xs hover:border-primary/40 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuickNotes((prev) =>
+                          prev.map((n) => (n.id === note.id ? { ...n, done: !n.done } : n)),
+                        )
+                      }
+                      className="flex items-center gap-2 min-w-0 text-left flex-1 hover:text-primary"
+                      title={note.text}
+                    >
+                      {note.done ? (
+                        <CheckSquare className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                      ) : (
+                        <Square className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span className={note.done ? 'line-through text-slate-400 truncate' : 'text-slate-700 font-medium truncate'}>
+                        {note.text}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickNotes((prev) => prev.filter((n) => n.id !== note.id))}
+                      className="p-0.5 text-slate-400 opacity-70 group-hover:opacity-100 hover:text-red-500 rounded shrink-0"
+                      title="Delete task"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* 5-day Workweek Calendar for Tasks and Milestones with Drag-and-Drop */}
       <div className="grid xl:grid-cols-3 gap-4">
         <WorkWeekCalendar
@@ -125,81 +214,58 @@ export function OverviewPage() {
         />
       </div>
 
-      {/* Bottom Row: Interactive Hardware Delivery Radar & Pinboard (Left) + Recent Activities Latest 15 (Right) */}
+      {/* Bottom Row: Dedicated HW Delivery (Left) + Project Status (Right) */}
       <div className="grid xl:grid-cols-2 gap-4 items-stretch">
-        {/* LEFT SLOT: Interactive HW Delivery & Quick Task */}
+        {/* LEFT SLOT: Dedicated HW Delivery */}
         <Card
-          title="HW Delivery & Quick Task"
+          title={`HW Delivery (${commercialRows.length})`}
           className="[&>div]:!p-3"
           action={
-            <div className="inline-flex items-center rounded-full liquid-glass-pill p-1 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setLeftWidgetTab('radar')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold transition-colors duration-100 ${
-                  leftWidgetTab === 'radar'
-                    ? 'bg-primary text-white shadow-sm ring-1 ring-white/25'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Cpu className="h-3 w-3" /> HW Delivery ({commercialRows.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setLeftWidgetTab('notes')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold transition-colors duration-100 ${
-                  leftWidgetTab === 'notes'
-                    ? 'bg-primary text-white shadow-sm ring-1 ring-white/25'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <StickyNote className="h-3 w-3" /> Quick Task ({quickNotes.filter((n) => !n.done).length})
-              </button>
-            </div>
+            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+              <Cpu className="h-3.5 w-3.5" /> Click status badges to update live
+            </span>
           }
         >
           <div className="h-[330px] flex flex-col">
-            {leftWidgetTab === 'radar' ? (
-              <div className="flex flex-col gap-2 h-full min-h-0">
-                <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
-                  <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                    {(
-                      [
-                        { id: 'all', label: `All (${commercialRows.length})` },
-                        { id: 'need_po', label: `Need PO (${commercialRows.filter((r) => !r.po?.number).length})` },
-                        {
-                          id: 'in_transit',
-                          label: `Design / Fab / Delivery (${
-                            commercialRows.filter((r) => {
-                              const s = normalizeHardwareStatus(r.po)
-                              return s === 'Design' || s === 'Fabrication' || s === 'In Delivery'
-                            }).length
-                          })`,
-                        },
-                        {
-                          id: 'delivered',
-                          label: `Delivered (${commercialRows.filter((r) => normalizeHardwareStatus(r.po) === 'Delivered').length})`,
-                        },
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setRadarFilter(f.id)}
-                        className={`rounded-full px-2 py-0.5 font-medium border transition-colors ${
-                          radarFilter === f.id
-                            ? 'border-primary bg-primary-soft text-primary'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                  <span className="text-[10px] text-slate-400">Click status badges to update live</span>
+            <div className="flex flex-col gap-2 h-full min-h-0">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                  {(
+                    [
+                      { id: 'all', label: `All (${commercialRows.length})` },
+                      { id: 'need_po', label: `Need PO (${commercialRows.filter((r) => !r.po?.number).length})` },
+                      {
+                        id: 'in_transit',
+                        label: `Design / Fab / Delivery (${
+                          commercialRows.filter((r) => {
+                            const s = normalizeHardwareStatus(r.po)
+                            return s === 'Design' || s === 'Fabrication' || s === 'In Delivery'
+                          }).length
+                        })`,
+                      },
+                      {
+                        id: 'delivered',
+                        label: `Delivered (${commercialRows.filter((r) => normalizeHardwareStatus(r.po) === 'Delivered').length})`,
+                      },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setRadarFilter(f.id)}
+                      className={`rounded-full px-2 py-0.5 font-medium border transition-colors ${
+                        radarFilter === f.id
+                          ? 'border-primary bg-primary-soft text-primary'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
                 </div>
+              </div>
 
-                <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto -mx-3">
+              <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto -mx-3">
                 {filteredRadarRows.length === 0 ? (
                   <p className="py-8 text-center text-xs text-slate-400">No hardware deliverables match this filter.</p>
                 ) : (
@@ -289,58 +355,6 @@ export function OverviewPage() {
                 <b className="text-slate-600">Remarks:</b> Need PO and Design / Fab / Delivery show all active NPI; Delivered shows past 2 weeks to next 2 weeks only.
               </div>
             </div>
-          ) : (
-            <div className="flex flex-col gap-2.5 h-full min-h-0">
-              <form onSubmit={addQuickNote} className="flex gap-1.5 shrink-0">
-                <input
-                  value={newNoteText}
-                  onChange={(e) => setNewNoteText(e.target.value)}
-                  placeholder="Add a quick task or follow-up item…"
-                  className="h-8 flex-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-                <Button type="submit" size="sm" variant="primary">
-                  <Plus className="h-3.5 w-3.5" /> Add
-                </Button>
-              </form>
-
-              <ul className="flex-1 min-h-0 divide-y divide-slate-100 overflow-y-auto pr-1">
-                {quickNotes.length === 0 ? (
-                  <li className="py-8 text-center text-xs text-slate-400">No quick tasks yet. Add one above.</li>
-                ) : (
-                  quickNotes.map((note) => (
-                    <li key={note.id} className="flex items-center justify-between gap-2 py-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuickNotes((prev) =>
-                            prev.map((n) => (n.id === note.id ? { ...n, done: !n.done } : n)),
-                          )
-                        }
-                        className="flex items-center gap-2 min-w-0 text-left flex-1 hover:text-primary"
-                      >
-                        {note.done ? (
-                          <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0" />
-                        ) : (
-                          <Square className="h-4 w-4 text-slate-400 shrink-0" />
-                        )}
-                        <span className={note.done ? 'line-through text-slate-400 truncate' : 'text-slate-700 font-medium truncate'}>
-                          {note.text}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setQuickNotes((prev) => prev.filter((n) => n.id !== note.id))}
-                        className="p-1 text-slate-400 hover:text-red-500 rounded"
-                        title="Delete task"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))
-                )}
-              </ul>
-            </div>
-          )}
           </div>
         </Card>
 

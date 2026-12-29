@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '@/database/db'
 import { resetAllData } from '@/services/backupService'
 import { createProject, emptyProject } from '@/services/projectService'
+import { getToolsForMode } from './aiAgent'
 import { buildClaudeRequestBody, parseClaudeResponse } from './aiProvider'
 import { DEFAULT_AI_SETTINGS, getEffectiveClaudeModel, isAiConfigured } from './aiSettings'
-import { AI_TOOLS, buildProposedAction, executeProposedAction, executeReadTool } from './aiTools'
+import { AI_TOOLS, buildProposedAction, executeProposedAction, executeReadTool, isWriteTool } from './aiTools'
 
 describe('AI Assistant — Claude Provider & Full-Control Tool Engine', () => {
   beforeEach(async () => {
@@ -212,5 +213,15 @@ describe('AI Assistant — Claude Provider & Full-Control Tool Engine', () => {
     const quickTaskAction = await buildProposedAction('add_quick_note', { text: 'Verify socket delivery' })
     expect(quickTaskAction.actionLabel).toBe('Add Quick Task')
     expect(quickTaskAction.summary).toBe('Add "Verify socket delivery" to Overview Quick Task')
+  })
+
+  it('restricts Plan mode strictly to read-only tools and enables all tools in Act mode', () => {
+    const planTools = getToolsForMode('plan')
+    const actTools = getToolsForMode('act')
+
+    expect(planTools.length).toBeGreaterThan(0)
+    expect(planTools.every((t) => !isWriteTool(t.name))).toBe(true)
+    expect(actTools).toHaveLength(AI_TOOLS.length)
+    expect(actTools.some((t) => isWriteTool(t.name))).toBe(true)
   })
 })

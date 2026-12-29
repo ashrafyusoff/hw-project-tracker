@@ -11,19 +11,48 @@ import {
   type ProposedAction,
 } from './aiTools'
 
+export type AiAgentMode = 'plan' | 'act'
+
 export interface AgentTurnResult {
   reply: string
   proposedActions: ProposedAction[]
   readToolsUsed: string[]
 }
 
-function getSystemPrompt(fullControl: boolean): string {
+export function getToolsForMode(mode: AiAgentMode) {
+  if (mode === 'plan') {
+    return AI_TOOLS.filter((t) => !isWriteTool(t.name))
+  }
+  return AI_TOOLS
+}
+
+function getSystemPrompt(fullControl: boolean, mode: AiAgentMode): string {
   const today = todayStr()
   const weekday = new Date(`${today}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' })
+
+  if (mode === 'plan') {
+    return [
+      'You are G-Bot, the built-in HW Assistant powered by Anthropic Claude for HW Tracker, a semiconductor Hardware NPI Project Management app.',
+      `Today is ${weekday}, ${today} (YYYY-MM-DD). Use this date to resolve relative dates like "tomorrow", "this Friday", or "next week".`,
+      '',
+      'CURRENT MODE: PLAN MODE (Read-Only Planning & Discovery)',
+      '- You MUST NOT claim to have created, updated, or deleted anything — write tools are disabled in Plan mode.',
+      '- You CAN use read tools (get_workspace_summary, list_projects, list_tasks, list_milestones, list_suppliers, list_commercial, list_quick_notes, list_activity_logs) to inspect existing projects, suppliers, and schedules.',
+      '',
+      'How to work in Plan Mode:',
+      '1. Help the user thoroughly plan their project, deliverables (e.g., PCB Load Board, Test Socket, Handler Kit, Others), timelines/milestones, tasks, suppliers, priorities, and commercial milestones before execution.',
+      '2. If key details are missing or ambiguous (project code/device name, deliverables, target/baseline dates, suppliers, priorities, or dependencies), ask concise, focused clarifying questions (bulleted, easy to answer) before finalizing the plan.',
+      '3. Once the user provides the details, present a clear, structured Execution Plan listing every item to be created or updated (Project details, Deliverables, Tasks with due dates, Milestones, Suppliers, Quick Tasks, etc.).',
+      '4. End a ready plan by inviting the user to toggle to **Act** mode (or click **Switch to Act & Execute**) to apply the plan live.',
+      '5. Keep responses concise, structured, and easy to scan (short bullet points, bold project codes and dates).',
+    ].join('\n')
+  }
+
   return [
     'You are G-Bot, the built-in HW Assistant powered by Anthropic Claude for HW Tracker, a semiconductor Hardware NPI Project Management app.',
     `Today is ${weekday}, ${today} (YYYY-MM-DD). Use this date to resolve relative dates like "tomorrow", "this Friday", or "next week".`,
     '',
+    'CURRENT MODE: ACT MODE (Execution)',
     'Capabilities — You have FULL CONTROL of the website:',
     '- Projects & Non-NPI Work: list, create, update, archive, delete',
     '- Deliverables (Workstreams): create, update, delete',
@@ -39,7 +68,7 @@ function getSystemPrompt(fullControl: boolean): string {
     '1. Always use the read tools (get_workspace_summary, list_projects, list_tasks, list_milestones, list_suppliers, list_commercial, list_quick_notes, list_activity_logs) to inspect real data before answering questions or making updates.',
     '2. Never invent IDs. Look them up first using the list_* tools.',
     fullControl
-      ? '3. Full Control mode is ENABLED: every write/control tool you call executes immediately on the live website (users can press Ctrl+Z to undo). You can chain multiple tool calls in sequence (e.g. create a project, then add deliverables/tasks, then navigate to it). Clearly summarize what you changed.'
+      ? '3. Full Control mode is ENABLED: every write/control tool you call executes immediately on the live website (users can press Ctrl+Z to undo). If the user agreed on a plan earlier in the conversation, execute all planned items in sequence (e.g., create project -> add deliverables -> add tasks/milestones) and clearly summarize what you created/updated.'
       : '3. Confirmation mode is enabled: write tools are queued as preview cards for the user to click Confirm before saving — do NOT claim a change is already saved; ask the user to review and click Confirm.',
     '4. If the user asks to add a "quick task" or "quick note" without specifying a project, use add_quick_note (for an Overview Quick Task item) or match an existing project / Non-NPI work item.',
     '5. Keep answers concise, structured, and easy to scan (short bullet points, bold project codes and dates).',
@@ -63,21 +92,23 @@ export async function runAiAgentTurn(
   userText: string,
   signal?: AbortSignal,
   ctx?: ActionExecutionContext,
+  mode: AiAgentMode = 'act',
 ): Promise<AgentTurnResult> {
   const messages: AiConversationMessage[] = [
-    ...history.slice(-12).map((m) => ({ role: m.role, text: m.text }) as AiConversationMessage),
+    ...history.slice(-16).map((m) => ({ role: m.role, text: m.text }) as AiConversationMessage),
     { role: 'user', text: userText },
   ]
 
   const fullControl = settings.fullControl !== false
-  const systemPrompt = getSystemPrompt(fullControl)
+  const systemPrompt = getSystemPrompt(fullControl, mode)
+  const activeTools = getToolsForMode(mode)
   const proposedActions: ProposedAction[] = []
   const readToolsSet = new Set<string>()
 
   const MAX_ROUNDS = 10
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const res = await callAiModel(settings, systemPrompt, messages, AI_TOOLS, signal)
+    const res = await callAiModel(settings, systemPrompt, messages, activeTools, signal)
 
     if (res.toolCalls.length === 0) {
       return {
@@ -99,6 +130,20 @@ export async function runAiAgentTurn(
 
     for (const tc of res.toolCalls) {
       if (isWriteTool(tc.name)) {
+        if (mode === 'plan') {
+          // Hard guard: Plan mode is strictly read-only
+          messages.push({
+            role: 'tool',
+            toolCallId: tc.id,
+            name: tc.name,
+            result: {
+              ok: false,
+              error: 'Write tools are disabled in Plan mode. Summarize the planned action and ask the user to switch to Act mode to execute.',
+            },
+          })
+          continue
+        }
+
         hadWriteTool = true
         const proposal = await buildProposedAction(tc.name, tc.args)
 
