@@ -86,7 +86,7 @@ function FormattedText({ text }: { text: string }) {
         if (/^[-*•]\s+/.test(trimmed)) {
           return (
             <div key={idx} className="flex items-start gap-1.5 pl-1">
-              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-slate-500 shrink-0" />
+              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#b94a2f] shrink-0" />
               <span>{renderInline(trimmed.replace(/^[-*•]\s+/, ''))}</span>
             </div>
           )
@@ -565,7 +565,7 @@ export function AiAssistantDrawer() {
             >
               <History className="h-4 w-4" />
               {sessions.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-white text-[9px] font-bold text-slate-900 px-1">
+                <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-white text-[9px] font-bold text-[#6e2c23] px-1">
                   {sessions.length}
                 </span>
               )}
@@ -605,7 +605,7 @@ export function AiAssistantDrawer() {
           <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <History className="h-4 w-4 text-slate-600" />
+                <History className="h-4 w-4 text-[#b94a2f]" />
                 <h3 className="text-xs font-bold text-slate-800">Saved Chats ({sessions.length})</h3>
               </div>
               <div className="flex items-center gap-1.5">
