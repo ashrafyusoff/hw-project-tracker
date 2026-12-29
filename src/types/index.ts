@@ -149,6 +149,7 @@ export interface Milestone extends BaseRecord {
   targetDate: string
   actualDate: string
   status: MilestoneStatus
+  dependsOnTaskId?: string
   remarks: string
 }
 

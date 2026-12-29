@@ -8,7 +8,7 @@ import { cn } from '@/utils/helpers'
 import { useTheme } from '@/hooks/useTheme'
 import { ensurePermanentSnapshotLoaded } from '@/services/backupService'
 import { initGlobalUndo, undoLastAction, withoutUndo } from '@/services/undoService'
-import { notify, subscribeToast, type ToastMessage } from '@/services/toastService'
+import { dismissToast, notify, subscribeToast, type ToastMessage } from '@/services/toastService'
 
 // The frame shared by every page: sidebar on the left, top bar on top, page content below.
 export function AppLayout() {
@@ -54,7 +54,8 @@ export function AppLayout() {
           key={toast.id}
           role="status"
           className={cn(
-            'pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-[90] inline-flex items-center gap-2 rounded-full liquid-glass px-4 py-1.5 text-xs font-semibold shadow-lg backdrop-blur-md max-w-[90vw]',
+            'fixed top-16 left-1/2 -translate-x-1/2 z-[90] inline-flex items-center gap-2 rounded-full liquid-glass px-4 py-1.5 text-xs font-semibold shadow-lg backdrop-blur-md max-w-[92vw]',
+            toast.actions?.length ? 'pointer-events-auto' : 'pointer-events-none',
             toast.type === 'ok' && 'ring-1 ring-emerald-400/75 text-emerald-800 dark:ring-emerald-400/55 dark:text-emerald-200',
             toast.type === 'err' && 'ring-1 ring-red-400/75 text-red-700 dark:ring-red-400/55 dark:text-red-300',
             toast.type === 'info' && 'ring-1 ring-primary/45 text-slate-800 dark:text-slate-100',
@@ -64,6 +65,23 @@ export function AppLayout() {
           {toast.type === 'err' && <AlertCircle className="h-3.5 w-3.5 text-red-600 dark:text-red-400 shrink-0" />}
           {toast.type === 'info' && <RotateCcw className="h-3.5 w-3.5 text-primary shrink-0" />}
           <span className="truncate">{toast.text}</span>
+          {toast.actions && toast.actions.length > 0 && (
+            <div className="flex items-center gap-1.5 ml-1 shrink-0">
+              {toast.actions.map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  onClick={() => {
+                    dismissToast()
+                    action.onClick()
+                  }}
+                  className="rounded-full bg-slate-900/90 hover:bg-slate-900 text-white dark:bg-white/90 dark:hover:bg-white dark:text-slate-900 px-2.5 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       <Sidebar collapsed={collapsed} onToggle={toggle} />

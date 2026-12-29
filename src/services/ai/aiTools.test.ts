@@ -218,10 +218,264 @@ describe('AI Assistant — Claude Provider & Full-Control Tool Engine', () => {
   it('restricts Plan mode strictly to read-only tools and enables all tools in Act mode', () => {
     const planTools = getToolsForMode('plan')
     const actTools = getToolsForMode('act')
+    const planNames = new Set(planTools.map((t) => t.name))
 
     expect(planTools.length).toBeGreaterThan(0)
     expect(planTools.every((t) => !isWriteTool(t.name))).toBe(true)
+    expect(planNames.has('simulate_delay_impact')).toBe(true)
+    expect(planNames.has('get_workspace_health')).toBe(true)
+    expect(planNames.has('list_deliverable_templates')).toBe(true)
+    expect(planNames.has('bulk_reschedule_tasks')).toBe(false)
+    expect(planNames.has('duplicate_task')).toBe(false)
+    expect(planNames.has('link_supplier_to_project')).toBe(false)
+    expect(planNames.has('export_report')).toBe(false)
     expect(actTools).toHaveLength(AI_TOOLS.length)
     expect(actTools.some((t) => isWriteTool(t.name))).toBe(true)
+  })
+
+  it('lists deliverable templates and auto-generates tasks + milestone when create_deliverable uses applyTemplate', async () => {
+    await createProject({
+      ...emptyProject(),
+      code: 'HRS-2026-201',
+      name: 'Socket NPI',
+      hwType: 'FT',
+      status: 'In Progress',
+      priority: 'High',
+      startDate: '2026-06-01',
+      baselineDate: '2026-10-30',
+    })
+
+    const templates = (await executeReadTool('list_deliverable_templates', {})) as Array<{
+      name: string
+      category: string
+      stepCount: number
+    }>
+    expect(templates.length).toBeGreaterThanOrEqual(6)
+    expect(templates.some((t) => t.category === 'Socket')).toBe(true)
+
+    const msg = await executeProposedAction(
+      await buildProposedAction('create_deliverable', {
+        projectId: 'HRS-2026-201',
+        name: 'Test Socket',
+        category: 'Socket',
+        startDate: '2026-06-01',
+        applyTemplate: true,
+      }),
+    )
+    expect(msg).toContain('auto-generated')
+    const tasks = await db.tasks.toArray()
+    const milestones = await db.milestones.toArray()
+    expect(tasks.length).toBe(5) // Quotation, PET, PO, Fab, Shipment
+    expect(milestones.length).toBe(1) // Delivered milestone
+    expect(milestones[0].dependsOnTaskId).toBeTruthy()
+  })
+
+  it('simulates delay impact without mutating DB and executes dependency-aware reschedule_task, duplicate_task, and bulk_reschedule_tasks', async () => {
+    await createProject({
+      ...emptyProject(),
+      code: 'HRS-2026-202',
+      name: 'PCB Cascade Test',
+      hwType: 'FT',
+      status: 'In Progress',
+      priority: 'Critical',
+      startDate: '2026-06-01',
+      baselineDate: '2026-06-12',
+    })
+
+    // Create two chained tasks: Schematic (Mon Jun 1 - Fri Jun 5, 5wd) -> Layout (Mon Jun 8 - Fri Jun 12, 5wd)
+    await executeProposedAction(
+      await buildProposedAction('create_task', {
+        projectId: 'HRS-2026-202',
+        name: 'Schematic',
+        startDate: '2026-06-01',
+        dueDate: '2026-06-05',
+        workingDays: 5,
+        priority: 'High',
+      }),
+    )
+    const t1 = (await db.tasks.toArray())[0]
+
+    await executeProposedAction(
+      await buildProposedAction('create_task', {
+        projectId: 'HRS-2026-202',
+        name: 'Layout',
+        dependsOnTaskId: t1.id,
+        workingDays: 5,
+        priority: 'Critical',
+      }),
+    )
+    const allAfterCreate = await db.tasks.toArray()
+    const t2 = allAfterCreate.find((t) => t.name === 'Layout')!
+    expect(t2.dependsOnTaskId).toBe(t1.id)
+    expect(t2.startDate).toBe('2026-06-08')
+    expect(t2.dueDate).toBe('2026-06-12')
+
+    // list_tasks exposes dependsOnTaskId and workingDays
+    const listed = (await executeReadTool('list_tasks', { projectId: 'HRS-2026-202' })) as Array<{
+      id: string
+      dependsOnTaskId: string
+      workingDays: number
+    }>
+    expect(listed.find((t) => t.id === t2.id)?.dependsOnTaskId).toBe(t1.id)
+    expect(listed.find((t) => t.id === t2.id)?.workingDays).toBe(5)
+
+    // Simulate delaying Schematic by 3 working days (Jun 5 -> Wed Jun 10) — should NOT mutate DB
+    const sim = (await executeReadTool('simulate_delay_impact', {
+      taskId: t1.id,
+      newDueDate: '2026-06-10',
+    })) as {
+      simulated: boolean
+      mutated: boolean
+      cascadedTasks: Array<{ taskId: string; newDueDate: string }>
+      breaches: Array<{ kind: string; slipWorkingDays: number }>
+    }
+    expect(sim.simulated).toBe(true)
+    expect(sim.mutated).toBe(false)
+    expect(sim.cascadedTasks).toHaveLength(1)
+    expect(sim.cascadedTasks[0].taskId).toBe(t2.id)
+    expect(sim.cascadedTasks[0].newDueDate).toBe('2026-06-17')
+    expect(sim.breaches.length).toBeGreaterThan(0)
+    // Confirm DB was untouched
+    expect((await db.tasks.get(t1.id))?.dueDate).toBe('2026-06-05')
+    expect((await db.tasks.get(t2.id))?.dueDate).toBe('2026-06-12')
+
+    // Now execute reschedule_task — should cascade and report breaches
+    const resMsg = await executeProposedAction(
+      await buildProposedAction('reschedule_task', {
+        taskId: t1.id,
+        newDueDate: '2026-06-10',
+      }),
+    )
+    expect(resMsg).toContain('cascaded 1 task(s)')
+    expect(resMsg).toContain('WARNING breaches')
+    expect((await db.tasks.get(t2.id))?.dueDate).toBe('2026-06-17')
+
+    // Pull-in reschedule_task back to Jun 5 with pullIn: true
+    await executeProposedAction(
+      await buildProposedAction('reschedule_task', {
+        taskId: t1.id,
+        newDueDate: '2026-06-05',
+        pullIn: true,
+      }),
+    )
+    expect((await db.tasks.get(t2.id))?.dueDate).toBe('2026-06-12')
+
+    // duplicate_task copies to new date with dependsOnTaskId cleared
+    await executeProposedAction(
+      await buildProposedAction('duplicate_task', {
+        taskId: t2.id,
+        newDueDate: '2026-06-19',
+      }),
+    )
+    const copy = (await db.tasks.toArray()).find((t) => t.name === 'Layout (Copy)')
+    expect(copy).toBeDefined()
+    expect(copy?.dueDate).toBe('2026-06-19')
+    expect(copy?.dependsOnTaskId).toBe('')
+
+    // bulk_reschedule_tasks shifts by working days
+    const bulkMsg = await executeProposedAction(
+      await buildProposedAction('bulk_reschedule_tasks', {
+        taskIds: JSON.stringify([copy!.id]),
+        shiftWorkingDays: 2,
+      }),
+    )
+    expect(bulkMsg).toContain('Bulk rescheduled 1 task(s)')
+    expect((await db.tasks.get(copy!.id))?.dueDate).toBe('2026-06-23')
+  })
+
+  it('computes workspace health (RAG, Eisenhower Q1-Q4, overdue critical, missing baseline, Need PO) and supports multi-contact supplier linking', async () => {
+    const p1Id = await createProject({
+      ...emptyProject(),
+      code: 'HRS-2026-301',
+      name: 'At-Risk Project',
+      hwType: 'FT',
+      status: 'In Progress',
+      priority: 'Critical',
+      startDate: '2025-01-01',
+      baselineDate: '2025-02-01',
+    })
+    await createProject({
+      ...emptyProject(),
+      code: 'HRS-2026-302',
+      name: 'No Baseline Project',
+      hwType: 'WT',
+      status: 'Planning',
+      priority: 'Medium',
+      startDate: '2026-01-01',
+      baselineDate: '',
+    })
+
+    // Multi-contact supplier + link/unlink to project
+    await executeProposedAction(
+      await buildProposedAction('create_supplier', {
+        name: 'Global Probe Tech',
+        category: 'Probe Card',
+        location: 'Taiwan',
+        contacts: JSON.stringify([
+          { contactPerson: 'Alice Chen', role: 'Sales', email: 'alice@gpt.com', phone: '111' },
+          { contactPerson: 'Bob Lin', role: 'FAE', email: 'bob@gpt.com', phone: '222' },
+        ]),
+        deliverables: 'Probe Card, PCB',
+      }),
+    )
+    await executeProposedAction(
+      await buildProposedAction('link_supplier_to_project', {
+        projectId: 'HRS-2026-301',
+        supplierId: 'Global Probe Tech',
+      }),
+    )
+    const sups = (await executeReadTool('list_suppliers', { search: 'Global Probe' })) as Array<{
+      contacts: Array<{ contactPerson: string }>
+      deliverables: string[]
+      linkedProjectIds: string[]
+    }>
+    expect(sups).toHaveLength(1)
+    expect(sups[0].contacts).toHaveLength(2)
+    expect(sups[0].deliverables).toEqual(['Probe Card', 'PCB'])
+    expect(sups[0].linkedProjectIds).toContain(p1Id)
+
+    await executeProposedAction(
+      await buildProposedAction('unlink_supplier_from_project', {
+        projectId: 'HRS-2026-301',
+        supplierId: 'Global Probe Tech',
+      }),
+    )
+    expect(await db.projectSuppliers.count()).toBe(0)
+
+    // Deliverable without PO + overdue critical task
+    await executeProposedAction(
+      await buildProposedAction('create_deliverable', {
+        projectId: 'HRS-2026-301',
+        name: 'FT Load Board',
+        category: 'PCB',
+      }),
+    )
+    await executeProposedAction(
+      await buildProposedAction('create_task', {
+        projectId: 'HRS-2026-301',
+        name: 'Overdue Critical Fab',
+        startDate: '2025-01-10',
+        dueDate: '2025-01-20',
+        priority: 'Critical',
+        status: 'In Progress',
+      }),
+    )
+
+    const health = (await executeReadTool('get_workspace_health', {})) as {
+      ragCounts: { red: number; amber: number; green: number }
+      projectHealth: Array<{ code: string; rag: string }>
+      eisenhowerSummary: { q1DoNow: { count: number } }
+      overdueCriticalTasks: Array<{ name: string }>
+      missingBaselineProjects: Array<{ code: string }>
+      needPoDeliverables: Array<{ deliverable: string }>
+    }
+
+    expect(health.ragCounts.red).toBeGreaterThanOrEqual(1)
+    expect(health.projectHealth.find((p) => p.code === 'HRS-2026-301')?.rag).toBe('Red')
+    expect(health.projectHealth.find((p) => p.code === 'HRS-2026-302')?.rag).toBe('Amber')
+    expect(health.overdueCriticalTasks.some((t) => t.name === 'Overdue Critical Fab')).toBe(true)
+    expect(health.eisenhowerSummary.q1DoNow.count).toBeGreaterThanOrEqual(1)
+    expect(health.missingBaselineProjects.some((p) => p.code === 'HRS-2026-302')).toBe(true)
+    expect(health.needPoDeliverables.some((d) => d.deliverable === 'FT Load Board')).toBe(true)
   })
 })

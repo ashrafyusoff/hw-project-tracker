@@ -302,6 +302,7 @@ export async function createTasksFromDeliverableTemplate(opts: {
     for (const item of schedule) {
       const id = templateToTaskId.get(item.subTask.id)!
       if (item.subTask.kind === 'milestone') {
+        const dependsOnTaskId = item.subTask.dependsOnId ? templateToTaskId.get(item.subTask.dependsOnId) ?? '' : ''
         await db.milestones.add({
           id,
           projectId: opts.projectId,
@@ -311,6 +312,7 @@ export async function createTasksFromDeliverableTemplate(opts: {
           targetDate: item.dueDate,
           actualDate: '',
           status: 'Not Started',
+          dependsOnTaskId,
           remarks: '',
           createdAt: now,
           updatedAt: now,

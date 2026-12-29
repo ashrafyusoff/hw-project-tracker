@@ -1,13 +1,18 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
+  Bell,
+  BellOff,
   Check,
   CheckCircle2,
   ClipboardList,
+  Copy,
   Database,
   History,
   Loader2,
+  Mail,
   MessageSquare,
   Mic,
   MicOff,
@@ -15,6 +20,7 @@ import {
   Plus,
   Send,
   Settings,
+  Sparkles,
   Square,
   SquarePen,
   Trash2,
@@ -25,6 +31,18 @@ import {
 import { Badge, Button } from '@/components/ui'
 import { AiMascot, type MascotMood } from './AiMascot'
 import { runAiAgentTurn, type AiAgentMode } from '@/services/ai/aiAgent'
+import {
+  buildDailyBriefing,
+  buildMailtoDigestUrl,
+  clearBriefingSnooze,
+  formatDigestPlainText,
+  GBOT_OPEN_EVENT,
+  isBriefingSnoozedToday,
+  REMINDER_SYNC_EVENT,
+  scheduleQuickNotesSync,
+  snoozeBriefingToday,
+  type DailyBriefing,
+} from '@/services/reminderService'
 import {
   deriveSessionTitle,
   formatRelativeTime,
@@ -138,6 +156,14 @@ export function AiAssistantDrawer() {
   const [happyFlash, setHappyFlash] = useState(false)
   const [launcherHover, setLauncherHover] = useState(false)
   const [executingIds, setExecutingIds] = useState<Record<string, boolean>>({})
+  const [briefingRev, setBriefingRev] = useState(0)
+  const [snoozedToday, setSnoozedToday] = useState<boolean>(() => isBriefingSnoozedToday())
+  const [forceShowBriefing, setForceShowBriefing] = useState(false)
+
+  const briefing: DailyBriefing | undefined = useLiveQuery(
+    () => buildDailyBriefing(),
+    [briefingRev],
+  )
 
   const abortRef = useRef<AbortController | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
@@ -192,12 +218,38 @@ export function AiAssistantDrawer() {
   useEffect(() => {
     const syncSettings = () => setSettings(loadAiSettings())
     const syncServer = () => setServerStatus(getCachedServerAiStatus())
+    const syncReminders = () => {
+      setSnoozedToday(isBriefingSnoozedToday())
+      setBriefingRev((r) => r + 1)
+    }
+    const onUndoOrNotes = () => {
+      setBriefingRev((r) => r + 1)
+      scheduleQuickNotesSync()
+    }
+    const onGbotOpen = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ showBriefing?: boolean; prompt?: string }>).detail
+      setOpen(true)
+      setHistoryOpen(false)
+      if (detail?.showBriefing) {
+        setForceShowBriefing(true)
+      }
+      if (detail?.prompt) {
+        setInput(detail.prompt)
+      }
+    }
     window.addEventListener(AI_SETTINGS_EVENT, syncSettings)
     window.addEventListener(AI_SERVER_STATUS_EVENT, syncServer)
+    window.addEventListener(REMINDER_SYNC_EVENT, syncReminders)
+    window.addEventListener('npi-undo-sync', onUndoOrNotes)
+    window.addEventListener(GBOT_OPEN_EVENT, onGbotOpen)
     void fetchServerAiStatus().then(setServerStatus)
+    scheduleQuickNotesSync()
     return () => {
       window.removeEventListener(AI_SETTINGS_EVENT, syncSettings)
       window.removeEventListener(AI_SERVER_STATUS_EVENT, syncServer)
+      window.removeEventListener(REMINDER_SYNC_EVENT, syncReminders)
+      window.removeEventListener('npi-undo-sync', onUndoOrNotes)
+      window.removeEventListener(GBOT_OPEN_EVENT, onGbotOpen)
     }
   }, [])
 
@@ -474,6 +526,54 @@ export function AiAssistantDrawer() {
     navigate('/settings')
   }
 
+  function handleSnoozeToday() {
+    snoozeBriefingToday()
+    setSnoozedToday(true)
+    setForceShowBriefing(false)
+    notify('Daily Briefing snoozed until tomorrow.', 'info', 2200)
+  }
+
+  function handleToggleBriefing() {
+    if (showBriefingCard) {
+      setForceShowBriefing(false)
+      if (!snoozedToday) {
+        snoozeBriefingToday()
+        setSnoozedToday(true)
+      }
+    } else {
+      clearBriefingSnooze()
+      setSnoozedToday(false)
+      setForceShowBriefing(true)
+      setHistoryOpen(false)
+    }
+  }
+
+  async function handleCopyDigest() {
+    if (!briefing) return
+    try {
+      await navigator.clipboard.writeText(formatDigestPlainText(briefing))
+      notify('Daily briefing copied to clipboard.', 'ok', 2200)
+    } catch {
+      notify('Could not access clipboard.', 'err')
+    }
+  }
+
+  function handleOpenDigestOutlook() {
+    if (!briefing) return
+    window.location.href = buildMailtoDigestUrl(briefing)
+  }
+
+  function handleTriageWithGbot() {
+    if (!briefing) return
+    setForceShowBriefing(false)
+    const prompt = `Review my Daily Briefing for ${briefing.today} (${briefing.overdueCount} overdue, ${briefing.dueTodayCount} due today, ${briefing.hwRadar.total} HW radar alerts). Help me triage what to close out today and propose realistic reschedules for slipping items.`
+    void sendMessage(prompt)
+  }
+
+  const showBriefingCard =
+    Boolean(briefing) && (forceShowBriefing || (!snoozedToday && (briefing!.actionableCount > 0 || briefing!.wins.total > 0)))
+  const showLauncherAlertBadge = Boolean(briefing && briefing.urgentCount > 0 && !snoozedToday)
+
   return (
     <>
       {/* Fixed Bottom-Right Compact Peach Orb Launcher */}
@@ -505,6 +605,17 @@ export function AiAssistantDrawer() {
               configStatus.ok ? 'bg-emerald-400' : 'bg-amber-400',
             )}
           />
+          {showLauncherAlertBadge && briefing && (
+            <span
+              aria-label={`${briefing.urgentCount} urgent reminder items`}
+              className={cn(
+                'pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white shadow-md ring-2 ring-white dark:ring-slate-900',
+                briefing.urgency === 'red' ? 'bg-red-600' : 'bg-amber-500',
+              )}
+            >
+              {briefing.urgentCount > 99 ? '99+' : briefing.urgentCount}
+            </span>
+          )}
         </button>
       )}
 
@@ -550,6 +661,28 @@ export function AiAssistantDrawer() {
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleBriefing}
+              className={cn(
+                'relative p-1.5 rounded-lg transition-colors',
+                showBriefingCard ? 'bg-white/25 text-white' : 'text-white/85 hover:bg-white/15 hover:text-white',
+              )}
+              title={showBriefingCard ? 'Hide Daily Briefing' : 'Show Daily Briefing'}
+              aria-label="Toggle Daily Briefing"
+            >
+              <Bell className="h-4 w-4" />
+              {briefing && briefing.urgentCount > 0 && (
+                <span
+                  className={cn(
+                    'absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full text-[9px] font-bold text-white px-1',
+                    briefing.urgency === 'red' ? 'bg-red-600' : 'bg-amber-500',
+                  )}
+                >
+                  {briefing.urgentCount > 99 ? '99+' : briefing.urgentCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -695,6 +828,190 @@ export function AiAssistantDrawer() {
           </div>
         ) : (
           <div ref={scrollRef} className="flex-1 overflow-y-auto p-3.5 space-y-3">
+            {/* Proactive Daily Briefing Card */}
+            {showBriefingCard && briefing && (
+              <div className="rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-50/90 via-white to-orange-50/70 dark:from-slate-800/90 dark:via-slate-900 dark:to-slate-800/80 dark:border-amber-500/30 p-3 shadow-sm space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Bell className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                      Daily Briefing · {briefing.today}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {briefing.urgentCount > 0 ? (
+                      <Badge color={briefing.urgency === 'red' ? 'red' : 'amber'}>
+                        {briefing.urgentCount} urgent
+                      </Badge>
+                    ) : (
+                      <Badge color="green">All Clear</Badge>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSnoozeToday}
+                      title="Snooze until tomorrow"
+                      aria-label="Snooze briefing until tomorrow"
+                      className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4 compact sections (max 3 items each + +N more) */}
+                <div className="space-y-2 text-[11px]">
+                  {/* 1. Close Out / Slipping Today */}
+                  <div className="rounded-xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 space-y-1">
+                    <div className="flex items-center justify-between font-semibold text-red-700 dark:text-red-400">
+                      <span>1. Close Out / Slipping Today</span>
+                      <span>{briefing.closeOut.total}</span>
+                    </div>
+                    {briefing.closeOut.items.length === 0 ? (
+                      <p className="text-slate-400">Nothing overdue or due today ✓</p>
+                    ) : (
+                      <ul className="space-y-0.5 text-slate-700 dark:text-slate-200">
+                        {briefing.closeOut.items.map((item) => (
+                          <li key={item.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              <b className={item.severity === 'red' ? 'text-red-600' : 'text-amber-600'}>[{item.tag}]</b>{' '}
+                              {item.code ? `${item.code} · ` : ''}
+                              {item.title}
+                            </span>
+                            <span className="text-[10px] text-slate-400 shrink-0">{item.dueDate}</span>
+                          </li>
+                        ))}
+                        {briefing.closeOut.moreCount > 0 && (
+                          <li className="text-[10px] text-slate-400">+{briefing.closeOut.moreCount} more</li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* 2. Tomorrow / Next Week Must-Win */}
+                  <div className="rounded-xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 space-y-1">
+                    <div className="flex items-center justify-between font-semibold text-blue-700 dark:text-blue-400">
+                      <span>2. {briefing.nextSectionTitle}</span>
+                      <span>{briefing.mustWin.total}</span>
+                    </div>
+                    {briefing.mustWin.items.length === 0 ? (
+                      <p className="text-slate-400">No items scheduled yet</p>
+                    ) : (
+                      <ul className="space-y-0.5 text-slate-700 dark:text-slate-200">
+                        {briefing.mustWin.items.map((item) => (
+                          <li key={item.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              <b className="text-blue-600">[{item.tag}]</b> {item.code ? `${item.code} · ` : ''}
+                              {item.title}
+                            </span>
+                            <span className="text-[10px] text-slate-400 shrink-0">{item.dueDate}</span>
+                          </li>
+                        ))}
+                        {briefing.mustWin.moreCount > 0 && (
+                          <li className="text-[10px] text-slate-400">+{briefing.mustWin.moreCount} more</li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* 3. HW & Vendor Radar Next 5d */}
+                  <div className="rounded-xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 space-y-1">
+                    <div className="flex items-center justify-between font-semibold text-amber-700 dark:text-amber-400">
+                      <span>3. HW &amp; Vendor Radar (Next 5d)</span>
+                      <span>{briefing.hwRadar.total}</span>
+                    </div>
+                    {briefing.hwRadar.items.length === 0 ? (
+                      <p className="text-slate-400">All HW deliveries on track ✓</p>
+                    ) : (
+                      <ul className="space-y-0.5 text-slate-700 dark:text-slate-200">
+                        {briefing.hwRadar.items.map((item) => (
+                          <li key={item.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              {item.code ? `${item.code} · ` : ''}
+                              {item.title}
+                            </span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-semibold shrink-0',
+                                item.severity === 'red' ? 'text-red-600' : 'text-amber-600',
+                              )}
+                            >
+                              {item.tag}
+                            </span>
+                          </li>
+                        ))}
+                        {briefing.hwRadar.moreCount > 0 && (
+                          <li className="text-[10px] text-slate-400">+{briefing.hwRadar.moreCount} more</li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* 4. Wins Closed Today + Open Quick Tasks */}
+                  <div className="rounded-xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 space-y-1">
+                    <div className="flex items-center justify-between font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span>4. Wins Today ({briefing.wins.total}) &amp; Quick Tasks ({briefing.quickNotes.total})</span>
+                    </div>
+                    {briefing.wins.items.length === 0 && briefing.quickNotes.items.length === 0 ? (
+                      <p className="text-slate-400">No completions or open quick tasks</p>
+                    ) : (
+                      <ul className="space-y-0.5 text-slate-700 dark:text-slate-200">
+                        {briefing.wins.items.map((w) => (
+                          <li key={w.id} className="truncate">
+                            <b className="text-emerald-600">[WIN]</b> {w.code ? `${w.code} · ` : ''}
+                            {w.title}
+                          </li>
+                        ))}
+                        {briefing.wins.moreCount > 0 && (
+                          <li className="text-[10px] text-slate-400">+{briefing.wins.moreCount} more wins</li>
+                        )}
+                        {briefing.quickNotes.items.map((n) => (
+                          <li key={n.id} className="truncate">
+                            <b className="text-slate-500">[QUICK]</b> {n.title}
+                          </li>
+                        ))}
+                        {briefing.quickNotes.moreCount > 0 && (
+                          <li className="text-[10px] text-slate-400">+{briefing.quickNotes.moreCount} more quick tasks</li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
+                {/* 1-Click Action Bar */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleTriageWithGbot}
+                    disabled={!configStatus.ok || busy}
+                    className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50"
+                  >
+                    <Sparkles className="h-3 w-3" /> Triage with G-Bot
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenDigestOutlook}
+                    className="inline-flex items-center gap-1 rounded-full liquid-glass-pill px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200/60 transition-colors"
+                  >
+                    <Mail className="h-3 w-3" /> Open in Outlook
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDigest()}
+                    className="inline-flex items-center gap-1 rounded-full liquid-glass-pill px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200/60 transition-colors"
+                  >
+                    <Copy className="h-3 w-3" /> Copy Digest
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSnoozeToday}
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-200/50 transition-colors ml-auto"
+                  >
+                    <BellOff className="h-3 w-3" /> Snooze Today
+                  </button>
+                </div>
+              </div>
+            )}
+
             {!configStatus.ok && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2 text-xs text-amber-900">
                 <div className="flex items-start gap-2">

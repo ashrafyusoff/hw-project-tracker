@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight, FolderKanban, ListChecks, Moon, Plus, Search, Settings, Sun, Truck } from 'lucide-react'
+import { Bell, ChevronRight, FolderKanban, ListChecks, Moon, Plus, Search, Settings, Sun, Truck } from 'lucide-react'
 import { useTable } from '@/hooks/useTable'
 import { useTheme } from '@/hooks/useTheme'
-import type { Project, Supplier, Task } from '@/types'
+import type { Milestone, PoRecord, Project, Supplier, Task, Workstream } from '@/types'
 import { NAV_ITEMS } from './Sidebar'
 import { Button } from '@/components/ui'
+import {
+  computeDailyBriefingFromData,
+  isBriefingSnoozedToday,
+  openGbotDrawer,
+  readLocalQuickNotes,
+  REMINDER_SYNC_EVENT,
+} from '@/services/reminderService'
+import { cn } from '@/utils/helpers'
 
 export function TopBar() {
   const { pathname } = useLocation()
@@ -13,11 +21,40 @@ export function TopBar() {
   const { isDark, toggleTheme } = useTheme()
   const projects = useTable<Project>('projects')
   const projectName = projects?.find((p) => pathname === `/projects/${p.id}`)?.name
+  const workstreams = useTable<Workstream>('workstreams')
   const suppliers = useTable<Supplier>('suppliers')
   const tasks = useTable<Task>('tasks')
+  const milestones = useTable<Milestone>('milestones')
+  const poRecords = useTable<PoRecord>('poRecords')
   const [query, setQuery] = useState('')
   const [quickOpen, setQuickOpen] = useState(false)
+  const [reminderRev, setReminderRev] = useState(0)
   const boxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const bump = () => setReminderRev((r) => r + 1)
+    window.addEventListener(REMINDER_SYNC_EVENT, bump)
+    window.addEventListener('npi-undo-sync', bump)
+    return () => {
+      window.removeEventListener(REMINDER_SYNC_EVENT, bump)
+      window.removeEventListener('npi-undo-sync', bump)
+    }
+  }, [])
+
+  const briefing = useMemo(() => {
+    if (!projects || !workstreams || !tasks || !milestones || !poRecords || !suppliers) return null
+    return computeDailyBriefingFromData({
+      projects,
+      workstreams,
+      tasks,
+      milestones,
+      poRecords,
+      suppliers,
+      quickNotes: readLocalQuickNotes(),
+    })
+  }, [projects, workstreams, tasks, milestones, poRecords, suppliers, reminderRev])
+
+  const snoozedToday = useMemo(() => isBriefingSnoozedToday(), [reminderRev])
 
   // Close dropdowns when clicking elsewhere
   useEffect(() => {
@@ -89,6 +126,37 @@ export function TopBar() {
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => openGbotDrawer({ showBriefing: true })}
+          title={
+            briefing && briefing.urgentCount > 0
+              ? `Daily Briefing: ${briefing.overdueCount} overdue, ${briefing.dueTodayCount} due today · Click to open`
+              : 'Open Daily Briefing in G-Bot'
+          }
+          aria-label="Open Daily Briefing"
+          className={cn(
+            'relative inline-flex h-8 items-center gap-1.5 rounded-full liquid-glass-pill px-2.5 text-xs font-semibold transition-all hover:bg-slate-200/60',
+            briefing && briefing.urgentCount > 0 && !snoozedToday
+              ? briefing.urgency === 'red'
+                ? 'text-red-700 ring-1 ring-red-400/70'
+                : 'text-amber-700 ring-1 ring-amber-400/70'
+              : 'text-slate-600',
+          )}
+        >
+          <Bell className="h-3.5 w-3.5 shrink-0" />
+          {briefing && briefing.urgentCount > 0 && (
+            <span
+              className={cn(
+                'inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white',
+                briefing.urgency === 'red' ? 'bg-red-600' : 'bg-amber-500',
+              )}
+            >
+              {briefing.urgentCount > 99 ? '99+' : briefing.urgentCount}
+            </span>
+          )}
+        </button>
 
         <span className="hidden md:inline-flex h-8 items-center gap-1.5 rounded-full liquid-glass-pill px-3.5 text-xs font-medium text-slate-600 whitespace-nowrap">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />

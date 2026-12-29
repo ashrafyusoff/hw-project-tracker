@@ -4,6 +4,7 @@ import { ArrowLeftRight, Check, CheckSquare, Sparkles, Star, X } from 'lucide-re
 import { NON_NPI_TASK_STATUSES, PRIORITIES, TASK_STATUSES, type Project, type Task, type Workstream } from '@/types'
 import { createTask, emptyTask, updateTask, type TaskInput } from '@/services/taskService'
 import { addWorkingDays, countWorkingDays, nextWorkingDay } from '@/services/deliverableTemplateService'
+import { wouldCreateCycle } from '@/services/scheduleService'
 import { MilestoneFormBody } from './MilestoneForm'
 import { useTable } from '@/hooks/useTable'
 import { cn, todayStr } from '@/utils/helpers'
@@ -249,6 +250,11 @@ export function TaskFormBody({
   }
 
   function handleDependencyChange(dependsOnTaskId: string) {
+    if (task && dependsOnTaskId && wouldCreateCycle(task.id, dependsOnTaskId, allTasks)) {
+      setError('Cannot select this predecessor: it would create a circular dependency.')
+      return
+    }
+    setError('')
     const pred = allTasks.find((t) => t.id === dependsOnTaskId)
     setForm((f) => {
       const nextStart = pred?.dueDate ? nextWorkingDay(pred.dueDate) : f.startDate
@@ -303,6 +309,7 @@ export function TaskFormBody({
   const dependencyOptions = allTasks.filter(
     (t) =>
       t.id !== task?.id &&
+      (!task || !wouldCreateCycle(task.id, t.id, allTasks)) &&
       (!form.projectId || t.projectId === form.projectId) &&
       (!form.workstreamId || t.workstreamId === form.workstreamId),
   )

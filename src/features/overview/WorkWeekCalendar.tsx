@@ -1,12 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Calendar, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Copy, GripVertical, Plus, Scissors, Star, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, ArrowRight, Calendar, CalendarDays, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Copy, GripVertical, Link2, Plus, Scissors, Star, X } from 'lucide-react'
 import type { Milestone, Priority, Project, Task, Workstream } from '@/types'
 import { Badge, Button, Card } from '@/components/ui'
 import { usePersistedState } from '@/hooks/usePersistedState'
-import { duplicateTaskToDate, rescheduleTask, updateTask } from '@/services/taskService'
+import {
+  duplicateTaskToDate,
+  linkTaskAfter,
+  pushTaskAfter,
+  rescheduleTask,
+  swapTaskDates,
+  updateTask,
+  type CascadeResult,
+} from '@/services/taskService'
+import { computeProjectScheduleMetrics, wouldCreateCycle, type TaskScheduleMetric } from '@/services/scheduleService'
 import { duplicateMilestoneToDate, rescheduleMilestone } from '@/services/milestoneService'
-import { notify } from '@/services/toastService'
+import { notify, type ToastAction } from '@/services/toastService'
+import { undoLastAction } from '@/services/undoService'
 import { TaskFormBody } from '@/features/tasks/TaskForm'
 import { MilestoneFormBody } from '@/features/tasks/MilestoneForm'
 import { cn, todayStr } from '@/utils/helpers'
@@ -111,6 +121,15 @@ interface ClipboardItem extends ItemRef {
   mode: 'copy' | 'cut'
 }
 
+interface TaskDropMenuState {
+  draggedTask: Task
+  targetTask: Task
+  targetYmd: string
+  ww: number
+  x: number
+  y: number
+}
+
 const PRIORITY_ORDER: Record<Priority, number> = {
   Critical: 0,
   High: 1,
@@ -206,7 +225,10 @@ export function WorkWeekCalendar({
   const [selectedStatuses, setSelectedStatuses] = useState<('Completed' | 'Cancelled')[]>([])
   const [filterMilestone, setFilterMilestone] = useState(false)
   const [dragOverCell, setDragOverCell] = useState<string>('')
+  const [dragOverTaskId, setDragOverTaskId] = useState<string>('')
   const [draggingId, setDraggingId] = useState<string>('')
+  const [draggingKind, setDraggingKind] = useState<'task' | 'milestone' | ''>('')
+  const [taskDropMenu, setTaskDropMenu] = useState<TaskDropMenuState | null>(null)
   const [selectedItem, setSelectedItem] = useState<ItemRef | null>(null)
   const [selectedDay, setSelectedDay] = useState<string>('')
   const [clipboard, setClipboard] = useState<ClipboardItem | null>(null)
@@ -216,8 +238,70 @@ export function WorkWeekCalendar({
     { kind: 'task'; task: Task } | { kind: 'new-task'; dueDate: string } | { kind: 'milestone'; milestone: Milestone } | null
   >(null)
 
+  const scheduleMetrics = useMemo(
+    () => computeProjectScheduleMetrics(tasks, workstreams, projects),
+    [tasks, workstreams, projects],
+  )
+
   const showToast = (msg: string) => {
     notify(msg, 'ok')
+  }
+
+  const triggerUndo = () => {
+    void undoLastAction().then(({ undone, label }) => {
+      notify(undone ? `Undone: ${label}` : 'Nothing to undo', 'info', 2200)
+    })
+  }
+
+  function notifyCascadeResult(baseMsg: string, result: CascadeResult | null, onPullIn?: () => Promise<void>) {
+    const parts = [baseMsg]
+    if (result) {
+      const totalCascaded = result.cascadedTaskCount + result.cascadedMilestoneCount
+      if (totalCascaded > 0) {
+        const detail = [
+          result.cascadedTaskCount > 0 ? `${result.cascadedTaskCount} task${result.cascadedTaskCount === 1 ? '' : 's'}` : '',
+          result.cascadedMilestoneCount > 0 ? `${result.cascadedMilestoneCount} milestone${result.cascadedMilestoneCount === 1 ? '' : 's'}` : '',
+        ].filter(Boolean).join(', ')
+        parts.push(`+${detail} cascaded`)
+      }
+      if (result.breaches.length > 0) {
+        const b = result.breaches[0]
+        parts.push(`Breaches ${b.entityName} (+${b.slipWorkingDays}d)`)
+      }
+    }
+    const actions: ToastAction[] = [{ label: 'Undo', onClick: triggerUndo }]
+    if (result && result.pullInEligibleCount > 0 && onPullIn) {
+      actions.unshift({
+        label: `Pull in ${result.pullInEligibleCount} dependent${result.pullInEligibleCount === 1 ? '' : 's'}`,
+        onClick: () => { void onPullIn() },
+      })
+    }
+    notify(parts.join(' · '), result?.breaches.length ? 'err' : 'ok', undefined, actions)
+  }
+
+  function renderSlackPill(metric?: TaskScheduleMetric) {
+    if (!metric) return null
+    const isSlip = metric.floatDays < 0
+    const isCrit = metric.floatDays === 0
+    const label = isSlip ? `${metric.floatDays}d` : isCrit ? 'CRIT' : `+${metric.floatDays}d`
+    const tip = isSlip
+      ? `Slipping ${Math.abs(metric.floatDays)} working day(s) past target/baseline`
+      : isCrit
+        ? 'Critical Path (0 working days slack)'
+        : `${metric.floatDays} working day(s) of schedule slack`
+    return (
+      <span
+        title={tip}
+        className={cn(
+          'inline-flex items-center rounded px-1 py-0 text-[9px] font-bold leading-[14px] shrink-0',
+          isSlip && 'bg-red-600 text-white',
+          isCrit && 'bg-rose-600/90 text-white',
+          !isSlip && !isCrit && 'bg-white/75 text-slate-700 border border-slate-300/80 dark:bg-slate-900/55 dark:text-slate-200 dark:border-slate-600',
+        )}
+      >
+        {label}
+      </span>
+    )
   }
 
   function openTaskDrawer(t: Task) {
@@ -446,24 +530,44 @@ export function WorkWeekCalendar({
     const wwLabel = ww ? `WW${String(ww).padStart(2, '0')} (${targetYmd})` : targetYmd
     try {
       if (clipboard.mode === 'cut') {
-        if (clipboard.kind === 'task') await rescheduleTask(clipboard.id, targetYmd)
-        else await rescheduleMilestone(clipboard.id, targetYmd)
-        showToast(`Moved "${clipboard.name}" to ${wwLabel}`)
+        if (clipboard.kind === 'task') {
+          const movedId = clipboard.id
+          const movedName = clipboard.name
+          const res = await rescheduleTask(movedId, targetYmd)
+          notifyCascadeResult(
+            `Moved "${movedName}" → ${wwLabel}`,
+            res,
+            res
+              ? async () => {
+                  const pulled = await rescheduleTask(movedId, res.plan.root.newDueDate, undefined, undefined, { pullIn: true })
+                  notifyCascadeResult(`Pulled in dependents of "${movedName}"`, pulled)
+                }
+              : undefined,
+          )
+        } else {
+          await rescheduleMilestone(clipboard.id, targetYmd)
+          notify(`Moved "${clipboard.name}" to ${wwLabel}`, 'ok', undefined, [{ label: 'Undo', onClick: triggerUndo }])
+        }
         setClipboard(null)
       } else {
         if (clipboard.kind === 'task') await duplicateTaskToDate(clipboard.id, targetYmd)
         else await duplicateMilestoneToDate(clipboard.id, targetYmd)
-        showToast(`Pasted copy of "${clipboard.name}" to ${wwLabel}`)
+        notify(`Pasted copy of "${clipboard.name}" to ${wwLabel}`, 'ok', undefined, [{ label: 'Undo', onClick: triggerUndo }])
       }
     } catch {
       // ignore if deleted
     }
   }
 
-  // Keyboard shortcuts: Escape closes drawer or clears selection/clipboard; Ctrl+C, Ctrl+X on selected item; Ctrl+V on selected day
+  // Keyboard shortcuts: Escape closes popover/drawer or clears selection/clipboard; Ctrl+C, Ctrl+X on selected item; Ctrl+V on selected day
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (taskDropMenu) {
+          e.preventDefault()
+          setTaskDropMenu(null)
+          return
+        }
         if (drawerOpen) {
           e.preventDefault()
           closeDrawer()
@@ -493,8 +597,11 @@ export function WorkWeekCalendar({
     const onWindowClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null
       if (!target) return
+      if (taskDropMenu && !target.closest('[data-task-drop-menu]')) {
+        setTaskDropMenu(null)
+      }
       // Keep selection & drawer open when clicking inside the slide-over drawer
-      if (target.closest('[data-overview-drawer]')) return
+      if (target.closest('[data-overview-drawer], [data-task-drop-menu]')) return
       if (!target.closest('[data-calendar-item], [data-priority-box]')) {
         setSelectedItem(null)
       }
@@ -517,30 +624,105 @@ export function WorkWeekCalendar({
     e.dataTransfer.setData('application/json', JSON.stringify(payload))
     e.dataTransfer.effectAllowed = 'move'
     setDraggingId(payload.id)
+    setDraggingKind(payload.kind)
+    setTaskDropMenu(null)
   }
 
   function onDragEnd() {
     setDraggingId('')
+    setDraggingKind('')
     setDragOverCell('')
+    setDragOverTaskId('')
   }
 
   async function onDropOnDay(e: React.DragEvent, targetYmd: string, ww: number) {
     e.preventDefault()
     setDragOverCell('')
+    setDragOverTaskId('')
     setDraggingId('')
+    setDraggingKind('')
     const raw = e.dataTransfer.getData('application/json')
     if (!raw) return
     try {
       const payload = JSON.parse(raw) as ItemRef
       if (payload.kind === 'task') {
-        await rescheduleTask(payload.id, targetYmd)
-        showToast(`Task moved to WW${String(ww).padStart(2, '0')} (${targetYmd})`)
+        const res = await rescheduleTask(payload.id, targetYmd)
+        if (res) {
+          notifyCascadeResult(
+            `Moved "${payload.name}" → WW${String(ww).padStart(2, '0')} (${res.plan.root.newDueDate})`,
+            res,
+            async () => {
+              const pulled = await rescheduleTask(payload.id, res.plan.root.newDueDate, undefined, undefined, { pullIn: true })
+              notifyCascadeResult(`Pulled in dependents of "${payload.name}"`, pulled)
+            },
+          )
+        }
       } else if (payload.kind === 'milestone') {
         await rescheduleMilestone(payload.id, targetYmd)
-        showToast(`Milestone moved to WW${String(ww).padStart(2, '0')} (${targetYmd})`)
+        notify(`Milestone moved to WW${String(ww).padStart(2, '0')} (${targetYmd})`, 'ok', undefined, [
+          { label: 'Undo', onClick: triggerUndo },
+        ])
       }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to reschedule item', 'err')
+    }
+  }
+
+  function onDropTaskOnTask(e: React.DragEvent, targetTask: Task, targetYmd: string, ww: number) {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragOverCell('')
+    setDragOverTaskId('')
+    setDraggingId('')
+    setDraggingKind('')
+    const raw = e.dataTransfer.getData('application/json')
+    if (!raw) return
+    try {
+      const payload = JSON.parse(raw) as ItemRef
+      if (payload.kind !== 'task' || payload.id === targetTask.id) return
+      const draggedTask = tasks.find((t) => t.id === payload.id)
+      if (!draggedTask) return
+      const menuW = 276
+      const menuH = 248
+      const x = Math.max(12, Math.min(e.clientX + 8, window.innerWidth - menuW - 12))
+      const y = Math.max(12, Math.min(e.clientY + 8, window.innerHeight - menuH - 12))
+      setTaskDropMenu({ draggedTask, targetTask, targetYmd, ww, x, y })
     } catch {
       // ignore invalid drag payload
+    }
+  }
+
+  async function executeDropAction(action: 'push' | 'swap' | 'link' | 'same-day') {
+    if (!taskDropMenu) return
+    const { draggedTask, targetTask, targetYmd, ww } = taskDropMenu
+    setTaskDropMenu(null)
+    try {
+      if (action === 'push') {
+        const res = await pushTaskAfter(draggedTask.id, targetTask.id)
+        notifyCascadeResult(`Placed "${draggedTask.name}" & pushed "${targetTask.name}"`, res)
+      } else if (action === 'swap') {
+        await swapTaskDates(draggedTask.id, targetTask.id)
+        notify(`Swapped dates: "${draggedTask.name}" ⇄ "${targetTask.name}"`, 'ok', undefined, [
+          { label: 'Undo', onClick: triggerUndo },
+        ])
+      } else if (action === 'link') {
+        const res = await linkTaskAfter(draggedTask.id, targetTask.id)
+        notifyCascadeResult(`Linked "${draggedTask.name}" after "${targetTask.name}"`, res)
+      } else {
+        const res = await rescheduleTask(draggedTask.id, targetYmd)
+        if (res) {
+          notifyCascadeResult(
+            `Moved "${draggedTask.name}" → WW${String(ww).padStart(2, '0')} (${res.plan.root.newDueDate})`,
+            res,
+            async () => {
+              const pulled = await rescheduleTask(draggedTask.id, res.plan.root.newDueDate, undefined, undefined, { pullIn: true })
+              notifyCascadeResult(`Pulled in dependents of "${draggedTask.name}"`, pulled)
+            },
+          )
+        }
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Action failed', 'err')
     }
   }
 
@@ -1072,6 +1254,8 @@ export function WorkWeekCalendar({
                           const isCut = clipboard?.mode === 'cut' && clipboard.id === t.id
                           const isSelected = selectedItem?.id === t.id
                           const dimmed = isTaskDimmed(t)
+                          const isDropTarget = dragOverTaskId === t.id && draggingKind === 'task' && draggingId !== t.id
+                          const metric = scheduleMetrics.get(t.id)
                           return (
                             <div
                               key={t.id}
@@ -1079,28 +1263,56 @@ export function WorkWeekCalendar({
                               draggable
                               onDragStart={(e) => onDragStart(e, ref)}
                               onDragEnd={onDragEnd}
+                              onDragOver={(e) => {
+                                if (draggingKind === 'task' && draggingId && draggingId !== t.id) {
+                                  e.preventDefault()
+                                  e.stopPropagation()
+                                  e.dataTransfer.dropEffect = 'move'
+                                  if (dragOverTaskId !== t.id) setDragOverTaskId(t.id)
+                                  if (dragOverCell) setDragOverCell('')
+                                }
+                              }}
+                              onDragLeave={(e) => {
+                                if (dragOverTaskId === t.id && !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                                  setDragOverTaskId('')
+                                }
+                              }}
+                              onDrop={(e) => {
+                                if (draggingKind === 'task' && draggingId && draggingId !== t.id) {
+                                  onDropTaskOnTask(e, t, day.ymd, week.ww)
+                                }
+                              }}
                               onClick={(e) => { e.stopPropagation(); setSelectedItem(ref); setSelectedDay(day.ymd) }}
                               onDoubleClick={(e) => { e.stopPropagation(); setSelectedItem(ref); setSelectedDay(day.ymd); openTaskDrawer(t) }}
-                              title={`Task: ${t.name}\nDevice: ${projectDevice(t.projectId) || '—'}\nDeliverable: ${deliverableName(t.workstreamId) || '—'}\nDue: ${t.dueDate}\nSingle-click to select · Double-click to edit`}
+                              title={`Task: ${t.name}\nDevice: ${projectDevice(t.projectId) || '—'}\nDeliverable: ${deliverableName(t.workstreamId) || '—'}\nDue: ${t.dueDate}${metric ? `\nSchedule Slack: ${metric.slackLabel}` : ''}\nSingle-click to select · Double-click to edit · Drop another task here for actions`}
                               className={cn(
                                 'group relative cursor-grab active:cursor-grabbing rounded-xl border shadow-sm transition-all select-none min-w-0',
                                 isTwoColMatrix ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs',
                                 taskCardStyle(t),
                                 isSelected && 'ring-2 ring-primary',
+                                isDropTarget && 'ring-2 ring-indigo-500 ring-offset-1 border-dashed scale-[1.02] z-10',
                                 dimmed && 'opacity-25 saturate-50',
                                 (draggingId === t.id || isCut) && 'opacity-45 border-dashed',
                               )}
                             >
+                              {isDropTarget && (
+                                <span className="pointer-events-none absolute -top-2 right-1.5 rounded-full bg-indigo-600 px-1.5 py-0 text-[9px] font-bold text-white shadow">
+                                  Drop for actions
+                                </span>
+                              )}
                               <div className="flex items-start gap-1 min-w-0">
                                 {!isTwoColMatrix && <GripVertical className="h-3.5 w-3.5 shrink-0 opacity-50 group-hover:opacity-90 mt-0.5" />}
                                 <CheckSquare className="h-3 w-3 shrink-0 mt-0.5" />
                                 <div className="min-w-0 flex-1">
-                                  <p className="font-semibold truncate leading-tight">
-                                    {(() => {
-                                      const d = deliverableName(t.workstreamId).trim()
-                                      return d ? `${d.slice(0, 10)}.${t.name}` : t.name
-                                    })()}
-                                  </p>
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <p className="font-semibold truncate leading-tight flex-1 min-w-0">
+                                      {(() => {
+                                        const d = deliverableName(t.workstreamId).trim()
+                                        return d ? `${d.slice(0, 10)}.${t.name}` : t.name
+                                      })()}
+                                    </p>
+                                    {renderSlackPill(metric)}
+                                  </div>
                                   <p className="text-[10px] opacity-80 truncate leading-tight mt-0.5">
                                     {itemSubtitle(t.projectId, t.workstreamId)}
                                   </p>
@@ -1122,6 +1334,101 @@ export function WorkWeekCalendar({
           </div>
         </div>
       </div>
+
+      {/* Anchored Task-on-Task Drop Quick Action Popover */}
+      {taskDropMenu && createPortal(
+        (() => {
+          const { draggedTask, targetTask, targetYmd, x, y } = taskDropMenu
+          const isCrossProject = draggedTask.projectId !== targetTask.projectId
+          const isCyclic = !isCrossProject && wouldCreateCycle(draggedTask.id, targetTask.id, tasks)
+          const linkDisabled = isCrossProject || isCyclic
+          const linkReason = isCrossProject
+            ? 'Tasks belong to different projects'
+            : isCyclic
+              ? 'Would create a circular dependency'
+              : `Schedule "${draggedTask.name}" to start the next workday after "${targetTask.name}"`
+          return (
+            <div
+              data-task-drop-menu
+              style={{ left: x, top: y }}
+              className="fixed z-[85] w-[276px] rounded-2xl liquid-glass border border-slate-200/80 dark:border-slate-700/80 shadow-2xl p-2.5 text-xs select-none"
+            >
+              <div className="flex items-start justify-between gap-2 pb-2 mb-1.5 border-b border-slate-200/70 dark:border-slate-700/70">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Task-on-Task Action</p>
+                  <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate mt-0.5" title={`${draggedTask.name} → ${targetTask.name}`}>
+                    {draggedTask.name} → {targetTask.name}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTaskDropMenu(null)}
+                  className="p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                  title="Cancel (Esc)"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => void executeDropAction('push')}
+                  className="flex items-center gap-2 w-full rounded-xl px-2.5 py-1.5 text-left hover:bg-primary/10 text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
+                >
+                  <ArrowRight className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold leading-tight truncate">Push &quot;{targetTask.name}&quot; Out (Ripple)</p>
+                    <p className="text-[10px] text-slate-500 truncate">Take slot &amp; shift target + dependents</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void executeDropAction('swap')}
+                  className="flex items-center gap-2 w-full rounded-xl px-2.5 py-1.5 text-left hover:bg-primary/10 text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5 text-sky-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold leading-tight truncate">Swap Dates</p>
+                    <p className="text-[10px] text-slate-500 truncate">Exchange schedules, keep durations</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  disabled={linkDisabled}
+                  title={linkReason}
+                  onClick={() => void executeDropAction('link')}
+                  className={cn(
+                    'flex items-center gap-2 w-full rounded-xl px-2.5 py-1.5 text-left transition-colors',
+                    linkDisabled
+                      ? 'opacity-45 cursor-not-allowed text-slate-400'
+                      : 'hover:bg-primary/10 text-slate-800 dark:text-slate-100 cursor-pointer',
+                  )}
+                >
+                  <Link2 className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold leading-tight truncate">Link Dependency (After Target)</p>
+                    <p className="text-[10px] text-slate-500 truncate">
+                      {linkDisabled ? linkReason : 'Finish-to-Start next workday'}
+                    </p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void executeDropAction('same-day')}
+                  className="flex items-center gap-2 w-full rounded-xl px-2.5 py-1.5 text-left hover:bg-primary/10 text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
+                >
+                  <CalendarDays className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold leading-tight truncate">Move to Same Day ({targetYmd})</p>
+                    <p className="text-[10px] text-slate-500 truncate">Stack together on this date</p>
+                  </div>
+                </button>
+              </div>
+            </div>
+          )
+        })(),
+        document.body,
+      )}
 
       {/* Portal to document.body: Dual-Island Slide-Over Panel matching the Sidebar's 2 islands, extended to the right */}
       {createPortal(

@@ -28,6 +28,7 @@ import { todayStr } from '@/utils/helpers'
 import { errorMessage } from '@/utils/validation'
 import { notify } from '@/services/toastService'
 import { AiSettingsCard } from '@/features/ai/AiSettingsCard'
+import { ReminderSettingsCard } from '@/features/ai/ReminderSettingsCard'
 
 const LABELS: Record<string, string> = {
   projects: 'Projects', workstreams: 'Deliverables', suppliers: 'Suppliers', projectSuppliers: 'Project Suppliers', tasks: 'Tasks',
@@ -290,8 +291,9 @@ export function SettingsPage() {
         </Card>
       </div>
 
-      {/* Row 1.5: AI Assistant Configuration */}
+      {/* Row 1.5: AI Assistant & Proactive Reminders Configuration */}
       <AiSettingsCard />
+      <ReminderSettingsCard />
 
       {/* Row 2: Workspace & View Preferences */}
       <Card title="Workspace & View Preferences" action={<Sliders className="h-4 w-4 text-slate-400" />}>

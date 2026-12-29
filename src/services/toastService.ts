@@ -1,9 +1,15 @@
 export type ToastType = 'ok' | 'err' | 'info'
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 export interface ToastMessage {
   id: number
   type: ToastType
   text: string
+  actions?: ToastAction[]
 }
 
 type Listener = (toast: ToastMessage | null) => void
@@ -17,18 +23,35 @@ function emit() {
   for (const fn of listeners) fn(current)
 }
 
-export function notify(text: string, type: ToastType = 'ok', durationMs = 2800) {
+export function dismissToast() {
+  if (hideTimer) {
+    window.clearTimeout(hideTimer)
+    hideTimer = undefined
+  }
+  if (current !== null) {
+    current = null
+    emit()
+  }
+}
+
+export function notify(
+  text: string,
+  type: ToastType = 'ok',
+  durationMs?: number,
+  actions?: ToastAction[],
+) {
   if (!text) return
   if (hideTimer) window.clearTimeout(hideTimer)
   const id = ++seq
-  current = { id, type, text }
+  const effectiveDuration = durationMs ?? (actions && actions.length > 0 ? 5600 : 2800)
+  current = { id, type, text, actions: actions && actions.length > 0 ? actions : undefined }
   emit()
   hideTimer = window.setTimeout(() => {
     if (current?.id === id) {
       current = null
       emit()
     }
-  }, durationMs)
+  }, effectiveDuration)
 }
 
 export function subscribeToast(listener: Listener): () => void {
