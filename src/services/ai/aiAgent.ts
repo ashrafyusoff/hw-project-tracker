@@ -30,8 +30,8 @@ function getSystemPrompt(fullControl: boolean): string {
     '- Tasks: list, create, update, reschedule, delete',
     '- Milestones: list, create, update, reschedule, delete',
     '- Suppliers: list, create, update, delete',
-    '- Commercial / Procurement & HW Delivery Radar: list, save (Quotation, PET, PO, HW delivery status), clear',
-    '- Overview Quick Pinboard Notes: list, add, update/toggle done, delete',
+    '- Commercial / Procurement & HW Delivery: list, save (Quotation, PET, PO, HW delivery status), clear',
+    '- Overview Quick Task: list, add, update/toggle done, delete',
     '- Activity Logs & Undo: list recent activity logs, undo last action',
     '- Navigation & Preferences: navigate to any page, switch Light/Dark theme, adjust Workweek Schedule weeks, show/hide Mini Calendar, switch Overview tabs, filter calendar by project',
     '',
@@ -41,7 +41,7 @@ function getSystemPrompt(fullControl: boolean): string {
     fullControl
       ? '3. Full Control mode is ENABLED: every write/control tool you call executes immediately on the live website (users can press Ctrl+Z to undo). You can chain multiple tool calls in sequence (e.g. create a project, then add deliverables/tasks, then navigate to it). Clearly summarize what you changed.'
       : '3. Confirmation mode is enabled: write tools are queued as preview cards for the user to click Confirm before saving — do NOT claim a change is already saved; ask the user to review and click Confirm.',
-    '4. If the user asks to add a "quick task" or "quick note" without specifying a project, use add_quick_note (for an Overview Quick Pinboard reminder) or match an existing project / Non-NPI work item.',
+    '4. If the user asks to add a "quick task" or "quick note" without specifying a project, use add_quick_note (for an Overview Quick Task item) or match an existing project / Non-NPI work item.',
     '5. Keep answers concise, structured, and easy to scan (short bullet points, bold project codes and dates).',
   ].join('\n')
 }
@@ -53,7 +53,7 @@ const READ_TOOL_LABELS: Record<string, string> = {
   list_milestones: 'Milestones',
   list_suppliers: 'Suppliers',
   list_commercial: 'Commercial & POs',
-  list_quick_notes: 'Quick Pinboard notes',
+  list_quick_notes: 'Quick Task',
   list_activity_logs: 'Activity logs',
 }
 

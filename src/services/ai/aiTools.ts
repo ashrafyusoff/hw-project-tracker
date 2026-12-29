@@ -186,7 +186,7 @@ export const AI_TOOLS: AiToolSchema[] = [
   },
   {
     name: 'list_quick_notes',
-    description: 'List Quick Pinboard reminder notes from the Overview page.',
+    description: 'List Quick Task items from the Overview page.',
     parameters: {
       type: 'object',
       properties: {},
@@ -232,7 +232,7 @@ export const AI_TOOLS: AiToolSchema[] = [
   },
   {
     name: 'undo_last_action',
-    description: 'Undo the last database or pinboard change (equivalent to pressing Ctrl+Z).',
+    description: 'Undo the last database or Quick Task change (equivalent to pressing Ctrl+Z).',
     parameters: {
       type: 'object',
       properties: {},
@@ -242,7 +242,7 @@ export const AI_TOOLS: AiToolSchema[] = [
   // ---------- QUICK PINBOARD NOTES ----------
   {
     name: 'add_quick_note',
-    description: 'Add a quick reminder note to the Overview Quick Pinboard.',
+    description: 'Add a quick task item to the Overview Quick Task list.',
     parameters: {
       type: 'object',
       properties: {
@@ -253,7 +253,7 @@ export const AI_TOOLS: AiToolSchema[] = [
   },
   {
     name: 'update_quick_note',
-    description: 'Update a Quick Pinboard note (edit its text or mark it done/undone).',
+    description: 'Update a Quick Task item (edit its text or mark it done/undone).',
     parameters: {
       type: 'object',
       properties: {
@@ -266,7 +266,7 @@ export const AI_TOOLS: AiToolSchema[] = [
   },
   {
     name: 'delete_quick_note',
-    description: 'Delete a Quick Pinboard note by ID.',
+    description: 'Delete a Quick Task item by ID.',
     parameters: {
       type: 'object',
       properties: {
@@ -1065,7 +1065,7 @@ export async function buildProposedAction(
     if (str(args.theme)) fields.push({ label: 'Theme', value: str(args.theme) === 'dark' ? 'Dark Mode' : 'Light Mode' })
     if (typeof args.weeksToShow === 'number') fields.push({ label: 'Schedule Span', value: `${args.weeksToShow} weeks` })
     if (typeof args.miniCalendarOpen === 'boolean') fields.push({ label: 'Mini Calendar', value: args.miniCalendarOpen ? 'Visible' : 'Hidden' })
-    if (str(args.leftWidgetTab)) fields.push({ label: 'Overview Tab', value: str(args.leftWidgetTab) === 'notes' ? 'Quick Pinboard' : 'HW Delivery Radar' })
+    if (str(args.leftWidgetTab)) fields.push({ label: 'Overview Tab', value: str(args.leftWidgetTab) === 'notes' ? 'Quick Task' : 'HW Delivery' })
     if (args.calendarFilterProject !== undefined) {
       const ref = str(args.calendarFilterProject)
       const proj = ref ? await resolveProject(ref) : undefined
@@ -1099,9 +1099,9 @@ export async function buildProposedAction(
     return {
       id,
       toolName,
-      actionLabel: 'Add Quick Note',
-      summary: `Pin "${text}" to Overview Quick Pinboard`,
-      fields: [{ label: 'Note', value: text || '(empty)' }],
+      actionLabel: 'Add Quick Task',
+      summary: `Add "${text}" to Overview Quick Task`,
+      fields: [{ label: 'Quick Task', value: text || '(empty)' }],
       args: { text },
       status: 'pending',
     }

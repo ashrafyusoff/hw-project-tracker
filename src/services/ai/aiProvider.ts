@@ -1,5 +1,10 @@
-import type { AiSettings } from './aiSettings'
-import { DEFAULT_AI_SETTINGS, isAiConfigured } from './aiSettings'
+import type { AiSettings, ServerAiStatus } from './aiSettings'
+import {
+  DEFAULT_AI_SETTINGS,
+  getCachedServerAiStatus,
+  getEffectiveClaudeModel,
+  isAiConfigured,
+} from './aiSettings'
 
 export interface AiToolSchema {
   name: string
@@ -187,9 +192,10 @@ async function sendRequest(
   headers: Record<string, string>,
   body: unknown,
   useProxy: boolean,
+  requireProxy: boolean,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  if (useProxy) {
+  if (useProxy || requireProxy) {
     const proxied = await sendViaProxy(url, headers, body, signal)
     if (proxied.handled) {
       if (!proxied.ok) {
@@ -197,6 +203,11 @@ async function sendRequest(
         throw new Error(msg)
       }
       return proxied.data
+    }
+    if (requireProxy) {
+      throw new Error(
+        'Could not reach local /api/ai/chat proxy for the server .env Claude API key. Make sure "node server.mjs" (or start-app.bat) is running.',
+      )
     }
   }
 
@@ -251,27 +262,38 @@ export async function callAiModel(
   messages: AiConversationMessage[],
   tools: AiToolSchema[],
   signal?: AbortSignal,
+  serverStatus: ServerAiStatus = getCachedServerAiStatus(),
 ): Promise<AiModelResponse> {
-  const check = isAiConfigured(settings)
+  const check = isAiConfigured(settings, serverStatus)
   if (!check.ok) {
     throw new Error(check.reason || 'Claude API is not configured.')
   }
 
-  const headers = {
-    'x-api-key': settings.claudeApiKey.trim(),
+  const useServerKey = check.source === 'server'
+  const headers: Record<string, string> = {
     'anthropic-version': ANTHROPIC_API_VERSION,
   }
-  const body = buildClaudeRequestBody(settings.claudeModel, systemPrompt, messages, tools)
-  const data = await sendRequest(ANTHROPIC_API_URL, headers, body, settings.useProxy, signal)
+  if (!useServerKey) {
+    headers['x-api-key'] = settings.claudeApiKey.trim()
+  }
+
+  const model = getEffectiveClaudeModel(settings, serverStatus)
+  const body = buildClaudeRequestBody(model, systemPrompt, messages, tools)
+  const data = await sendRequest(ANTHROPIC_API_URL, headers, body, settings.useProxy, useServerKey, signal)
   return parseClaudeResponse(data)
 }
 
-export async function testAiConnection(settings: AiSettings): Promise<string> {
+export async function testAiConnection(
+  settings: AiSettings,
+  serverStatus: ServerAiStatus = getCachedServerAiStatus(),
+): Promise<string> {
   const response = await callAiModel(
     settings,
     'You are a connectivity test responder. Reply with "OK" and your model name in one short sentence.',
     [{ role: 'user', text: 'Ping' }],
     [],
+    undefined,
+    serverStatus,
   )
   return response.text || 'Connected to Claude successfully!'
 }

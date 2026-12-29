@@ -7,6 +7,40 @@ import { fileURLToPath } from 'node:url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
+// Lightweight zero-dependency .env loader (does not overwrite existing process.env vars)
+function loadEnvFile(envPath) {
+  if (!fs.existsSync(envPath)) return
+  try {
+    const raw = fs.readFileSync(envPath, 'utf8')
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const eqIdx = trimmed.indexOf('=')
+      if (eqIdx <= 0) continue
+      const key = trimmed.slice(0, eqIdx).trim()
+      let val = trimmed.slice(eqIdx + 1).trim()
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1)
+      }
+      if (key && !(key in process.env)) {
+        process.env[key] = val
+      }
+    }
+  } catch {
+    // Ignore unreadable .env
+  }
+}
+
+loadEnvFile(path.join(__dirname, '.env'))
+
+function getServerAnthropicKey() {
+  return (process.env.ANTHROPIC_API_KEY || '').trim()
+}
+
+function getServerAnthropicModel() {
+  return (process.env.ANTHROPIC_MODEL || '').trim() || null
+}
+
 const PORT = Number(process.env.PORT || 3001)
 const HOST = '0.0.0.0'
 const DIST_DIR = path.join(__dirname, 'dist')
@@ -106,6 +140,14 @@ const server = http.createServer(async (req, res) => {
     })
   }
 
+  // Server AI configuration status (never exposes the actual secret key)
+  if (req.method === 'GET' && pathname === '/api/ai/status') {
+    return sendJson(res, 200, {
+      hasServerKey: Boolean(getServerAnthropicKey()),
+      defaultModel: getServerAnthropicModel(),
+    })
+  }
+
   // Read database JSON
   if (req.method === 'GET' && pathname === '/api/db') {
     try {
@@ -152,10 +194,21 @@ const server = http.createServer(async (req, res) => {
       if (parsed?.headers && typeof parsed.headers === 'object') {
         for (const [k, v] of Object.entries(parsed.headers)) {
           const lower = k.toLowerCase()
-          if (typeof v === 'string' && ['x-api-key', 'anthropic-version', 'authorization'].includes(lower)) {
-            allowedHeaders[k] = v
+          if (typeof v === 'string' && v.trim() && ['x-api-key', 'anthropic-version', 'authorization'].includes(lower)) {
+            allowedHeaders[k] = v.trim()
           }
         }
+      }
+      // Inject server-side ANTHROPIC_API_KEY from .env when targeting Anthropic and client didn't send a key
+      const hasClientKey = Object.keys(allowedHeaders).some((k) => k.toLowerCase() === 'x-api-key')
+      if (targetUrl.startsWith('https://api.anthropic.com/') && !hasClientKey) {
+        const serverKey = getServerAnthropicKey()
+        if (!serverKey) {
+          return sendJson(res, 400, {
+            error: 'No Claude API key provided. Add ANTHROPIC_API_KEY in .env or enter your key in Settings.',
+          })
+        }
+        allowedHeaders['x-api-key'] = serverKey
       }
       const upstream = await fetch(targetUrl, {
         method: 'POST',

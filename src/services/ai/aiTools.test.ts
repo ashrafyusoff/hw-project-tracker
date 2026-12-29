@@ -4,6 +4,7 @@ import { db } from '@/database/db'
 import { resetAllData } from '@/services/backupService'
 import { createProject, emptyProject } from '@/services/projectService'
 import { buildClaudeRequestBody, parseClaudeResponse } from './aiProvider'
+import { DEFAULT_AI_SETTINGS, getEffectiveClaudeModel, isAiConfigured } from './aiSettings'
 import { AI_TOOLS, buildProposedAction, executeProposedAction, executeReadTool } from './aiTools'
 
 describe('AI Assistant — Claude Provider & Full-Control Tool Engine', () => {
@@ -169,5 +170,47 @@ describe('AI Assistant — Claude Provider & Full-Control Tool Engine', () => {
 
     await executeProposedAction(await buildProposedAction('archive_project', { projectId: 'HRS-2026-099' }))
     expect((await db.projects.get(projectId))?.isArchived).toBe(true)
+  })
+
+  it('resolves Claude API config across browser override, server .env key, and default model fallback', () => {
+    const emptySettings = { ...DEFAULT_AI_SETTINGS, claudeApiKey: '' }
+
+    // Neither browser nor server key configured
+    expect(isAiConfigured(emptySettings, { hasServerKey: false, defaultModel: null }).ok).toBe(false)
+
+    // Server .env key active when proxy enabled
+    expect(isAiConfigured(emptySettings, { hasServerKey: true, defaultModel: 'claude-opus-4-6' })).toEqual({
+      ok: true,
+      source: 'server',
+    })
+    expect(getEffectiveClaudeModel(emptySettings, { hasServerKey: true, defaultModel: 'claude-opus-4-6' })).toBe(
+      'claude-opus-4-6',
+    )
+
+    // Browser key overrides server .env key
+    const browserSettings = {
+      ...DEFAULT_AI_SETTINGS,
+      claudeApiKey: 'sk-ant-test-key',
+      claudeModel: 'claude-haiku-4-5',
+    }
+    expect(isAiConfigured(browserSettings, { hasServerKey: true, defaultModel: 'claude-opus-4-6' })).toEqual({
+      ok: true,
+      source: 'browser',
+    })
+    expect(getEffectiveClaudeModel(browserSettings, { hasServerKey: true, defaultModel: 'claude-opus-4-6' })).toBe(
+      'claude-haiku-4-5',
+    )
+  })
+
+  it('uses updated HW Delivery & Quick Task labels in AI action proposals', async () => {
+    const tabAction = await buildProposedAction('set_app_preferences', { leftWidgetTab: 'radar' })
+    expect(tabAction.fields).toContainEqual({ label: 'Overview Tab', value: 'HW Delivery' })
+
+    const quickTabAction = await buildProposedAction('set_app_preferences', { leftWidgetTab: 'notes' })
+    expect(quickTabAction.fields).toContainEqual({ label: 'Overview Tab', value: 'Quick Task' })
+
+    const quickTaskAction = await buildProposedAction('add_quick_note', { text: 'Verify socket delivery' })
+    expect(quickTaskAction.actionLabel).toBe('Add Quick Task')
+    expect(quickTaskAction.summary).toBe('Add "Verify socket delivery" to Overview Quick Task')
   })
 })

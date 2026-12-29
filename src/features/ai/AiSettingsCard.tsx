@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Check, Eye, EyeOff, Loader2, PlugZap, ShieldCheck, Trash2 } from 'lucide-react'
+import { Check, Eye, EyeOff, Loader2, PlugZap, Server, ShieldCheck, Trash2 } from 'lucide-react'
 import { Badge, Button, Card, Field, Input, Select } from '@/components/ui'
 import { AiMascot } from './AiMascot'
 import {
+  AI_SERVER_STATUS_EVENT,
   AI_SETTINGS_EVENT,
   CLAUDE_MODEL_OPTIONS,
+  fetchServerAiStatus,
+  getCachedServerAiStatus,
   isAiConfigured,
   loadAiSettings,
   saveAiSettings,
   type AiSettings,
+  type ServerAiStatus,
 } from '@/services/ai/aiSettings'
 import { testAiConnection } from '@/services/ai/aiProvider'
 import { notify } from '@/services/toastService'
@@ -16,17 +20,24 @@ import { errorMessage } from '@/utils/validation'
 
 export function AiSettingsCard() {
   const [form, setForm] = useState<AiSettings>(() => loadAiSettings())
+  const [serverStatus, setServerStatus] = useState<ServerAiStatus>(() => getCachedServerAiStatus())
   const [showKey, setShowKey] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
-    const sync = () => setForm(loadAiSettings())
-    window.addEventListener(AI_SETTINGS_EVENT, sync)
-    return () => window.removeEventListener(AI_SETTINGS_EVENT, sync)
+    const syncSettings = () => setForm(loadAiSettings())
+    const syncServer = () => setServerStatus(getCachedServerAiStatus())
+    window.addEventListener(AI_SETTINGS_EVENT, syncSettings)
+    window.addEventListener(AI_SERVER_STATUS_EVENT, syncServer)
+    void fetchServerAiStatus().then(setServerStatus)
+    return () => {
+      window.removeEventListener(AI_SETTINGS_EVENT, syncSettings)
+      window.removeEventListener(AI_SERVER_STATUS_EVENT, syncServer)
+    }
   }, [])
 
-  const configStatus = isAiConfigured(form)
+  const configStatus = isAiConfigured(form, serverStatus)
 
   function update<K extends keyof AiSettings>(key: K, value: AiSettings[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -46,7 +57,12 @@ export function AiSettingsCard() {
     setForm(cleared)
     saveAiSettings(cleared)
     setTestResult(null)
-    notify('Saved Claude API key cleared from this browser.', 'info')
+    notify(
+      serverStatus.hasServerKey
+        ? 'Browser override key cleared — now using server .env Claude key.'
+        : 'Saved Claude API key cleared from this browser.',
+      'info',
+    )
   }
 
   async function handleTest() {
@@ -54,7 +70,9 @@ export function AiSettingsCard() {
     setTesting(true)
     setTestResult(null)
     try {
-      const reply = await testAiConnection(form)
+      const latestServer = await fetchServerAiStatus()
+      setServerStatus(latestServer)
+      const reply = await testAiConnection(form, latestServer)
       setTestResult({ ok: true, text: reply })
       notify('Claude connection succeeded!', 'ok')
     } catch (err) {
@@ -69,24 +87,50 @@ export function AiSettingsCard() {
   const presetValues = CLAUDE_MODEL_OPTIONS.map((o) => o.value) as readonly string[]
   const isCustomClaudeModel = !presetValues.includes(form.claudeModel)
 
+  const badgeLabel = !configStatus.ok
+    ? 'Not Configured'
+    : configStatus.source === 'server'
+      ? 'Server .env Active'
+      : serverStatus.hasServerKey
+        ? 'Browser Key Override'
+        : 'Claude Ready'
+
   return (
     <Card
       title="AI Assistant (Anthropic Claude)"
       action={
         <div className="flex items-center gap-2">
-          <Badge color={configStatus.ok ? 'green' : 'amber'}>
-            {configStatus.ok ? 'Claude Ready' : 'Not Configured'}
-          </Badge>
+          <Badge color={configStatus.ok ? 'green' : 'amber'}>{badgeLabel}</Badge>
           <AiMascot mood={configStatus.ok ? 'idle' : 'sleeping'} size="xs" />
         </div>
       }
     >
       <div className="space-y-3">
         <p className="text-xs text-slate-500">
-          Configure <b>G-Bot</b> using your <b>Anthropic Claude</b> API key. G-Bot has full control over projects,
-          deliverables, tasks, milestones, suppliers, commercial records, quick notes, navigation, and workspace
-          preferences. Your API key is stored locally in this browser only.
+          Configure <b>G-Bot</b> using your <b>Anthropic Claude</b> API key. You can set{' '}
+          <code>ANTHROPIC_API_KEY</code> in the server <code>.env</code> file to share across browsers &amp; LAN
+          devices, or enter a browser key below to override it locally.
         </p>
+
+        {/* Server .env status banner */}
+        {serverStatus.hasServerKey && (
+          <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-900">
+            <Server className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600" />
+            <span>
+              <b>Server .env key detected</b> (<code>ANTHROPIC_API_KEY</code> is configured on{' '}
+              <code>server.mjs</code> and never exposed to the browser).
+              {serverStatus.defaultModel && (
+                <>
+                  {' '}
+                  Server default model: <code>{serverStatus.defaultModel}</code>.
+                </>
+              )}{' '}
+              {form.claudeApiKey.trim()
+                ? 'Currently overridden by the browser key below.'
+                : 'Leave the browser key empty to use the server key automatically.'}
+            </span>
+          </div>
+        )}
 
         {/* Claude Configuration Fields */}
         <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
@@ -102,18 +146,22 @@ export function AiSettingsCard() {
               >
                 console.anthropic.com/settings/keys
               </a>{' '}
-              (keys start with <code>sk-ant-</code>).
+              (keys start with <code>sk-ant-</code>). Copy <code>.env.example</code> to <code>.env</code> on the host
+              PC for zero-setup access across devices.
             </span>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-2.5">
-            <Field label="Claude API Key" required>
+            <Field
+              label={serverStatus.hasServerKey ? 'Claude API Key (Optional Browser Override)' : 'Claude API Key'}
+              required={!serverStatus.hasServerKey}
+            >
               <div className="relative">
                 <Input
                   type={showKey ? 'text' : 'password'}
                   value={form.claudeApiKey}
                   onChange={(e) => update('claudeApiKey', e.target.value)}
-                  placeholder="sk-ant-api03-..."
+                  placeholder={serverStatus.hasServerKey ? 'Using server .env key (leave blank)' : 'sk-ant-api03-...'}
                   className="pr-9"
                 />
                 <button
@@ -177,8 +225,8 @@ export function AiSettingsCard() {
               className="rounded border-slate-300 text-primary focus:ring-primary/30"
             />
             <span>
-              Route via local proxy (<code>/api/ai/chat</code>) when running <code>server.mjs</code> — avoids browser
-              CORS issues (auto-falls back to direct Anthropic API calls in dev mode).
+              Route via local proxy (<code>/api/ai/chat</code>) when running <code>server.mjs</code> — required for
+              server <code>.env</code> keys and avoids browser CORS issues.
             </span>
           </label>
         </div>
@@ -193,7 +241,7 @@ export function AiSettingsCard() {
             {testing ? 'Testing…' : 'Test Connection'}
           </Button>
           <Button onClick={handleClearKey} disabled={!form.claudeApiKey}>
-            <Trash2 className="h-3.5 w-3.5 text-red-500" /> Clear Saved Key
+            <Trash2 className="h-3.5 w-3.5 text-red-500" /> Clear Browser Key
           </Button>
         </div>
 

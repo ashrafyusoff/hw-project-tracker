@@ -127,9 +127,9 @@ export function OverviewPage() {
 
       {/* Bottom Row: Interactive Hardware Delivery Radar & Pinboard (Left) + Recent Activities Latest 15 (Right) */}
       <div className="grid xl:grid-cols-2 gap-4 items-stretch">
-        {/* LEFT SLOT: Interactive Hardware Delivery Radar & Quick Engineering Pinboard */}
+        {/* LEFT SLOT: Interactive HW Delivery & Quick Task */}
         <Card
-          title="Hardware Delivery Radar & Quick Pinboard"
+          title="HW Delivery & Quick Task"
           className="[&>div]:!p-3"
           action={
             <div className="inline-flex items-center rounded-full liquid-glass-pill p-1 text-[11px]">
@@ -142,7 +142,7 @@ export function OverviewPage() {
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Cpu className="h-3 w-3" /> HW Delivery Radar ({commercialRows.length})
+                <Cpu className="h-3 w-3" /> HW Delivery ({commercialRows.length})
               </button>
               <button
                 type="button"
@@ -153,7 +153,7 @@ export function OverviewPage() {
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <StickyNote className="h-3 w-3" /> Quick Pinboard ({quickNotes.filter((n) => !n.done).length})
+                <StickyNote className="h-3 w-3" /> Quick Task ({quickNotes.filter((n) => !n.done).length})
               </button>
             </div>
           }
@@ -295,7 +295,7 @@ export function OverviewPage() {
                 <input
                   value={newNoteText}
                   onChange={(e) => setNewNoteText(e.target.value)}
-                  placeholder="Add a quick engineering reminder or follow-up note…"
+                  placeholder="Add a quick task or follow-up item…"
                   className="h-8 flex-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
                 <Button type="submit" size="sm" variant="primary">
@@ -305,7 +305,7 @@ export function OverviewPage() {
 
               <ul className="flex-1 min-h-0 divide-y divide-slate-100 overflow-y-auto pr-1">
                 {quickNotes.length === 0 ? (
-                  <li className="py-8 text-center text-xs text-slate-400">No pinned notes yet. Add a quick reminder above.</li>
+                  <li className="py-8 text-center text-xs text-slate-400">No quick tasks yet. Add one above.</li>
                 ) : (
                   quickNotes.map((note) => (
                     <li key={note.id} className="flex items-center justify-between gap-2 py-2 text-xs">
@@ -331,7 +331,7 @@ export function OverviewPage() {
                         type="button"
                         onClick={() => setQuickNotes((prev) => prev.filter((n) => n.id !== note.id))}
                         className="p-1 text-slate-400 hover:text-red-500 rounded"
-                        title="Delete note"
+                        title="Delete task"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
