@@ -523,7 +523,7 @@ export function AiAssistantDrawer() {
 
   function openSettings() {
     setOpen(false)
-    navigate('/settings')
+    navigate('/settings?tab=ai')
   }
 
   function handleSnoozeToday() {

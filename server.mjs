@@ -175,11 +175,26 @@ function parseBoolEnv(val, fallback) {
   return String(val).trim().toLowerCase() === 'true' || String(val).trim() === '1'
 }
 
+function normalizeDaysOfWeek(input, weekdaysOnlyFallback = true) {
+  if (Array.isArray(input)) {
+    const clean = Array.from(
+      new Set(input.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)),
+    ).sort((a, b) => a - b)
+    if (clean.length > 0) return clean
+  }
+  return weekdaysOnlyFallback ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6]
+}
+
+const VALID_DELIVERY_METHODS = new Set(['webhook', 'smtp', 'resend', 'manual'])
+
 function loadReminderConfig() {
+  const defaultWeekdaysOnly = parseBoolEnv(process.env.REMINDER_WEEKDAYS_ONLY, true)
   const envDefaults = {
     enabled: parseBoolEnv(process.env.REMINDER_ENABLED, false),
     time: (process.env.REMINDER_TIME || '17:00').trim() || '17:00',
-    weekdaysOnly: parseBoolEnv(process.env.REMINDER_WEEKDAYS_ONLY, true),
+    weekdaysOnly: defaultWeekdaysOnly,
+    daysOfWeek: defaultWeekdaysOnly ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6],
+    deliveryMethod: 'webhook',
     sendAllGreen: parseBoolEnv(process.env.REMINDER_SEND_ALL_GREEN, false),
     useAiSummary: true,
     webhookUrl: (process.env.REMINDER_WEBHOOK_URL || '').trim(),
@@ -201,6 +216,19 @@ function loadReminderConfig() {
   }
   if (!/^\d{2}:\d{2}$/.test(String(merged.time || ''))) merged.time = '17:00'
   merged.smtpPort = Number(merged.smtpPort) || 587
+  merged.daysOfWeek = normalizeDaysOfWeek(saved?.daysOfWeek, merged.weekdaysOnly !== false)
+  merged.weekdaysOnly =
+    merged.daysOfWeek.length === 5 &&
+    [1, 2, 3, 4, 5].every((d) => merged.daysOfWeek.includes(d))
+  if (!VALID_DELIVERY_METHODS.has(merged.deliveryMethod)) {
+    merged.deliveryMethod = merged.webhookUrl
+      ? 'webhook'
+      : merged.smtpHost
+        ? 'smtp'
+        : merged.resendApiKey
+          ? 'resend'
+          : 'webhook'
+  }
   return merged
 }
 
@@ -217,6 +245,8 @@ function sanitizeReminderConfigForClient(cfg, state) {
     enabled: Boolean(cfg.enabled),
     time: cfg.time || '17:00',
     weekdaysOnly: cfg.weekdaysOnly !== false,
+    daysOfWeek: normalizeDaysOfWeek(cfg.daysOfWeek, cfg.weekdaysOnly !== false),
+    deliveryMethod: VALID_DELIVERY_METHODS.has(cfg.deliveryMethod) ? cfg.deliveryMethod : 'webhook',
     sendAllGreen: Boolean(cfg.sendAllGreen),
     useAiSummary: cfg.useAiSummary !== false,
     webhookUrl: cfg.webhookUrl || '',
@@ -539,8 +569,10 @@ async function dispatchReminderDigest(cfg, digest, { isTest = false } = {}) {
     .map((s) => s.trim())
     .filter(Boolean)
 
+  const method = VALID_DELIVERY_METHODS.has(cfg.deliveryMethod) ? cfg.deliveryMethod : 'webhook'
+
   // 1. HTTP Webhook (Teams / Power Automate / Slack)
-  if (cfg.webhookUrl) {
+  if (method === 'webhook' && cfg.webhookUrl) {
     try {
       const res = await fetch(cfg.webhookUrl, {
         method: 'POST',
@@ -564,7 +596,7 @@ async function dispatchReminderDigest(cfg, digest, { isTest = false } = {}) {
   }
 
   // 2. Resend REST API (Zero-dep)
-  if (cfg.resendApiKey && recipients.length > 0) {
+  if (method === 'resend' && cfg.resendApiKey && recipients.length > 0) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -591,7 +623,7 @@ async function dispatchReminderDigest(cfg, digest, { isTest = false } = {}) {
   }
 
   // 3. SMTP via dynamic nodemailer import (optional)
-  if (cfg.smtpHost && recipients.length > 0) {
+  if (method === 'smtp' && cfg.smtpHost && recipients.length > 0) {
     try {
       const nodemailerMod = await import('nodemailer')
       const nodemailer = nodemailerMod.default || nodemailerMod
@@ -638,10 +670,11 @@ async function runScheduledReminderCheck() {
   reminderTickRunning = true
   try {
     const cfg = loadReminderConfig()
-    if (!cfg.enabled) return
+    if (!cfg.enabled || cfg.deliveryMethod === 'manual') return
     const now = new Date()
     const dow = now.getDay()
-    if (cfg.weekdaysOnly !== false && (dow === 0 || dow === 6)) return
+    const activeDays = normalizeDaysOfWeek(cfg.daysOfWeek, cfg.weekdaysOnly !== false)
+    if (!activeDays.includes(dow)) return
     const today = localYmd(now)
     const hm = localHm(now)
     if (hm < (cfg.time || '17:00')) return
@@ -773,6 +806,12 @@ const server = http.createServer(async (req, res) => {
       if (typeof body.enabled === 'boolean') next.enabled = body.enabled
       if (typeof body.time === 'string' && /^\d{2}:\d{2}$/.test(body.time.trim())) next.time = body.time.trim()
       if (typeof body.weekdaysOnly === 'boolean') next.weekdaysOnly = body.weekdaysOnly
+      if (Array.isArray(body.daysOfWeek)) {
+        next.daysOfWeek = normalizeDaysOfWeek(body.daysOfWeek, true)
+      }
+      if (typeof body.deliveryMethod === 'string' && VALID_DELIVERY_METHODS.has(body.deliveryMethod)) {
+        next.deliveryMethod = body.deliveryMethod
+      }
       if (typeof body.sendAllGreen === 'boolean') next.sendAllGreen = body.sendAllGreen
       if (typeof body.useAiSummary === 'boolean') next.useAiSummary = body.useAiSummary
       if (typeof body.webhookUrl === 'string') next.webhookUrl = body.webhookUrl.trim()

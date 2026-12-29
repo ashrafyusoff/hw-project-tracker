@@ -49,10 +49,14 @@ export interface DailyBriefing {
   quickNotes: DigestSection
 }
 
+export type ReminderDeliveryMethod = 'webhook' | 'smtp' | 'resend' | 'manual'
+
 export interface ReminderConfigResponse {
   enabled: boolean
   time: string
   weekdaysOnly: boolean
+  daysOfWeek: number[]
+  deliveryMethod: ReminderDeliveryMethod
   sendAllGreen: boolean
   useAiSummary: boolean
   webhookUrl: string
@@ -76,6 +80,8 @@ export interface ReminderConfigUpdate {
   enabled?: boolean
   time?: string
   weekdaysOnly?: boolean
+  daysOfWeek?: number[]
+  deliveryMethod?: ReminderDeliveryMethod
   sendAllGreen?: boolean
   useAiSummary?: boolean
   webhookUrl?: string

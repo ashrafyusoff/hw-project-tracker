@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   Activity,
   AlertTriangle,
+  Bell,
+  Bot,
   Check,
   Database,
   Download,
@@ -30,6 +33,20 @@ import { notify } from '@/services/toastService'
 import { AiSettingsCard } from '@/features/ai/AiSettingsCard'
 import { ReminderSettingsCard } from '@/features/ai/ReminderSettingsCard'
 
+type SettingsTab = 'general' | 'ai' | 'reminders' | 'data'
+
+const SETTINGS_TABS: ReadonlyArray<{
+  id: SettingsTab
+  label: string
+  hint: string
+  icon: typeof Sliders
+}> = [
+  { id: 'general', label: 'General', hint: 'Theme & calendar defaults', icon: Sliders },
+  { id: 'ai', label: 'G-Bot AI', hint: 'Claude API & model', icon: Bot },
+  { id: 'reminders', label: 'Reminders & Email', hint: 'Schedule & Outlook digest', icon: Bell },
+  { id: 'data', label: 'Data & Reports', hint: 'Backup, Excel & health', icon: Database },
+]
+
 const LABELS: Record<string, string> = {
   projects: 'Projects', workstreams: 'Deliverables', suppliers: 'Suppliers', projectSuppliers: 'Project Suppliers', tasks: 'Tasks',
   milestones: 'Milestones', quotations: 'Quotations', petRecords: 'PET Records', poRecords: 'PO Records',
@@ -42,6 +59,7 @@ const FILTER_STORAGE_KEYS = [
   'npi.overview.hwRequired',
   'npi.overview.leftWidgetTab',
   'npi.overview.radarFilter',
+  'npi.overview.quickTaskCollapsed',
   'npi.thisWeek.sortBy',
   'npi.thisWeek.priorityFilter',
   'npi.calendar.weeksToShow',
@@ -83,7 +101,14 @@ interface QuickNoteItem {
   createdAt: string
 }
 
+function normalizeTab(raw: string | null): SettingsTab {
+  if (raw === 'ai' || raw === 'reminders' || raw === 'data' || raw === 'general') return raw
+  return 'general'
+}
+
 export function SettingsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = normalizeTab(searchParams.get('tab'))
   const fileRef = useRef<HTMLInputElement>(null)
   const { theme, setTheme } = useTheme()
   const [pending, setPending] = useState<BackupFile | undefined>()
@@ -95,8 +120,11 @@ export function SettingsPage() {
   // Synced workspace preferences
   const [weeksToShow, setWeeksToShow] = usePersistedState<number>('npi.calendar.weeksToShow', 4)
   const [thisWeekSortBy, setThisWeekSortBy] = usePersistedState<'priority' | 'due'>('npi.thisWeek.sortBy', 'priority')
-  const [leftWidgetTab, setLeftWidgetTab] = usePersistedState<'radar' | 'notes'>('npi.overview.leftWidgetTab', 'radar')
   const [quickNotes, setQuickNotes] = usePersistedState<QuickNoteItem[]>('npi.overview.quickNotes', [])
+
+  function selectTab(tab: SettingsTab) {
+    setSearchParams(tab === 'general' ? {} : { tab }, { replace: true })
+  }
 
   // Re-run whenever any table changes so counts stay live
   const status = useLiveQuery(
@@ -209,7 +237,6 @@ export function SettingsPage() {
     }
     setWeeksToShow(4)
     setThisWeekSortBy('priority')
-    setLeftWidgetTab('radar')
     setMsg({ type: 'ok', text: 'All saved filters, sorting, and expand/collapse preferences have been reset to defaults.' })
   }
 
@@ -255,293 +282,336 @@ export function SettingsPage() {
   const completedNotesCount = quickNotes.filter((n) => n.done).length
 
   return (
-    <div className="space-y-3 w-full">
-      <div className="flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-        <AlertTriangle className="h-4 w-4 shrink-0" />
-        <p>Your data is stored locally in this browser. It is not automatically synchronised across different devices or browsers. Export regular backups to prevent data loss.</p>
-      </div>
-
-      {/* Row 1: Appearance (left) + JSON Backup & Sample Data (right) */}
-      <div className="grid lg:grid-cols-2 gap-3">
-        <Card title="Appearance (Dark / Light Mode)">
-          <p className="text-xs text-slate-500 mb-2.5">Choose between Light Mode and Dark Mode across HW Tracker.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant={theme === 'light' ? 'primary' : 'secondary'}
-              onClick={() => setTheme('light')}
+    <div className="space-y-4 w-full max-w-6xl">
+      {/* Clean 4-Tab Navigation Bar */}
+      <nav
+        aria-label="Settings sections"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-2"
+      >
+        {SETTINGS_TABS.map((t) => {
+          const Icon = t.icon
+          const active = activeTab === t.id
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => selectTab(t.id)}
+              className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                active
+                  ? 'border-primary bg-primary text-white shadow-sm'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
             >
-              <Sun className="h-4 w-4" /> Light Mode {theme === 'light' && <Check className="h-3.5 w-3.5 ml-0.5" />}
-            </Button>
-            <Button
-              variant={theme === 'dark' ? 'primary' : 'secondary'}
-              onClick={() => setTheme('dark')}
-            >
-              <Moon className="h-4 w-4" /> Dark Mode {theme === 'dark' && <Check className="h-3.5 w-3.5 ml-0.5" />}
-            </Button>
-          </div>
-        </Card>
-
-        <Card title="JSON Backup">
-          <p className="text-xs text-slate-500 mb-2.5">Save all your data to one file, or restore from a previous backup. Restoring replaces everything currently stored.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => act(exportJsonBackup, 'Backup file downloaded.')}><Download className="h-4 w-4" /> Export JSON Backup</Button>
-            <Button onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" /> Restore JSON Backup</Button>
-            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onFile} />
-          </div>
-        </Card>
-      </div>
-
-      {/* Row 1.5: AI Assistant & Proactive Reminders Configuration */}
-      <AiSettingsCard />
-      <ReminderSettingsCard />
-
-      {/* Row 2: Workspace & View Preferences */}
-      <Card title="Workspace & View Preferences" action={<Sliders className="h-4 w-4 text-slate-400" />}>
-        <div className="grid sm:grid-cols-3 gap-2.5 mb-2.5">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-              Workweek Schedule Span (Weeks)
-            </label>
-            <div className="flex items-center gap-1.5">
-              {[2, 4, 6, 8].map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  onClick={() => {
-                    setWeeksToShow(w)
-                    setMsg({ type: 'ok', text: `Workweek Schedule set to display ${w} weeks.` })
-                  }}
-                  className={`px-2 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                    weeksToShow === w
-                      ? 'bg-primary text-white border-primary'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                  active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold leading-tight truncate">{t.label}</span>
+                <span
+                  className={`block text-[11px] leading-tight mt-0.5 truncate ${
+                    active ? 'text-white/80' : 'text-slate-500'
                   }`}
                 >
-                  {w}W
-                </button>
-              ))}
-              <input
-                type="number"
-                min={1}
-                max={10}
-                value={weeksToShow}
-                onChange={(e) => setWeeksToShow(Math.max(1, Math.min(10, Number(e.target.value) || 4)))}
-                className="w-11 h-7 rounded-lg border border-slate-200 bg-white px-1.5 text-center text-xs font-semibold text-slate-800"
-              />
-            </div>
-          </div>
+                  {t.hint}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </nav>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-              This Week Activities Sort Mode
-            </label>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setThisWeekSortBy('priority')
-                  setMsg({ type: 'ok', text: 'This Week Activities default sort set to Priority.' })
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  thisWeekSortBy === 'priority'
-                    ? 'bg-primary text-white border-primary'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                By Priority
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setThisWeekSortBy('due')
-                  setMsg({ type: 'ok', text: 'This Week Activities default sort set to Due Date.' })
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  thisWeekSortBy === 'due'
-                    ? 'bg-primary text-white border-primary'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                By Due Date
-              </button>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-              Overview Radar / Pinboard Default
-            </label>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setLeftWidgetTab('radar')
-                  setMsg({ type: 'ok', text: 'Overview left widget set to Hardware Delivery Radar.' })
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  leftWidgetTab === 'radar'
-                    ? 'bg-primary text-white border-primary'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                HW Radar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLeftWidgetTab('notes')
-                  setMsg({ type: 'ok', text: 'Overview left widget set to Quick Pinboard.' })
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  leftWidgetTab === 'notes'
-                    ? 'bg-primary text-white border-primary'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                Pinboard
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void handleExpandAllGroups()}>
-            <FolderOpen className="h-4 w-4" /> Expand All Rows Across Tabs
-          </Button>
-          <Button onClick={() => void handleCollapseAllGroups()}>
-            <FolderOpen className="h-4 w-4" /> Collapse All Rows Across Tabs
-          </Button>
-          <Button onClick={handleResetSavedFilters}>
-            <RotateCcw className="h-4 w-4" /> Reset Saved Filters & View Preferences
-          </Button>
-        </div>
-      </Card>
-
-      {/* Row 3: Excel Reports (left) + Activity History & Quick Pinboard (right) */}
-      <div className="grid lg:grid-cols-2 gap-3">
-        <Card title="Excel Reports">
-          <p className="text-xs text-slate-500 mb-2.5">Download individual Excel worksheets or the full master workbook.</p>
-          <div className="flex flex-wrap gap-1.5">
-            {REPORT_NAMES.map((n) => <Button key={n} onClick={() => act(() => exportReport(n), `${n} report downloaded.`)}><FileSpreadsheet className="h-3.5 w-3.5" /> {n}</Button>)}
-            <Button variant="primary" onClick={() => act(exportAllReports, 'Full report downloaded.')}><FileSpreadsheet className="h-3.5 w-3.5" /> All reports (one workbook)</Button>
-          </div>
-        </Card>
-
-        <Card title="Activity History & Quick Pinboard" action={<Activity className="h-4 w-4 text-slate-400" />}>
-          <p className="text-xs text-slate-500 mb-2.5">
-            Audit logs ({status.counts.activityLogs} entries) and Quick Pinboard notes ({quickNotes.length} total, {completedNotesCount} completed).
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              onClick={() => act(handleExportActivityCsv, 'Activity log CSV downloaded.')}
-              disabled={status.counts.activityLogs === 0}
-            >
-              <Download className="h-3.5 w-3.5" /> Export Activity (CSV)
-            </Button>
-            <Button
-              onClick={() => {
-                setQuickNotes((prev) => prev.filter((n) => !n.done))
-                setMsg({ type: 'ok', text: 'Completed Pinboard notes cleared.' })
-              }}
-              disabled={completedNotesCount === 0}
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Clear Pinboard ({completedNotesCount})
-            </Button>
-            <Button
-              onClick={() => setConfirmClearLogs(true)}
-              disabled={status.counts.activityLogs === 0}
-            >
-              <Trash2 className="h-3.5 w-3.5 text-red-500" /> Clear Logs ({status.counts.activityLogs})
-            </Button>
-          </div>
-        </Card>
-      </div>
-
-      {/* Row 4: Workspace Health & Data Integrity (left) + Database Status (right) */}
-      <div className="grid lg:grid-cols-2 gap-3">
-        <Card title="Workspace Health & Data Integrity" action={<ShieldCheck className="h-4 w-4 text-emerald-600" />}>
-          <div className="grid grid-cols-2 gap-2 mb-2.5 text-xs">
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
-              <span className="text-slate-600">Missing HW Required</span>
-              <Badge color={status.health.missingBaselineCount > 0 ? 'amber' : 'green'}>
-                {status.health.missingBaselineCount}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
-              <span className="text-slate-600">Missing Supplier</span>
-              <Badge color={status.health.unassignedSupplierDeliverables > 0 ? 'amber' : 'green'}>
-                {status.health.unassignedSupplierDeliverables}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
-              <span className="text-slate-600">Pending PO #</span>
-              <Badge color={status.health.pendingPoDeliverables > 0 ? 'blue' : 'green'}>
-                {status.health.pendingPoDeliverables}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
-              <span className="text-slate-600">Overdue Tasks</span>
-              <Badge color={status.health.overdueOpenTasks > 0 ? 'red' : 'green'}>
-                {status.health.overdueOpenTasks}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
-              <span className="text-slate-600">Overdue Milestones</span>
-              <Badge color={status.health.overdueMilestones > 0 ? 'red' : 'green'}>
-                {status.health.overdueMilestones}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
-              <span className="text-slate-600">Orphaned Links</span>
-              <Badge color={status.health.orphanLinksCount > 0 ? 'amber' : 'green'}>
-                {status.health.orphanLinksCount}
-              </Badge>
-            </div>
-          </div>
-          <Button
-            onClick={() => act(handleCleanOrphanLinks, 'Database relational links verified and cleaned.')}
-            disabled={status.health.orphanLinksCount === 0}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" /> Clean Up Orphaned Links ({status.health.orphanLinksCount})
-          </Button>
-        </Card>
-
-        <Card title="Database Status" action={<Database className="h-4 w-4 text-slate-400" />}>
-          <p className="text-xs text-slate-600 mb-2">
-            IndexedDB <b>{status.dbName}</b> is <b className={status.open ? 'text-emerald-600' : 'text-red-600'}>{status.open ? 'open' : 'closed'}</b> · {status.total} records · storage: {mb(status.storage.usage)}
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
-            {VISIBLE_TABLES.map((n) => (
-              <div key={n} className="flex justify-between border-b border-slate-100 py-1">
-                <span className="text-slate-500">{LABELS[n]}</span>
-                <span className="font-semibold">{status.counts[n as keyof typeof status.counts]}</span>
+      {/* TAB 1: GENERAL */}
+      {activeTab === 'general' && (
+        <div className="space-y-3">
+          <div className="grid lg:grid-cols-2 gap-3">
+            <Card title="Appearance (Dark / Light Mode)">
+              <p className="text-xs text-slate-500 mb-3">
+                Choose between Light Mode and Dark Mode across HW Tracker.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={theme === 'light' ? 'primary' : 'secondary'}
+                  onClick={() => setTheme('light')}
+                >
+                  <Sun className="h-4 w-4" /> Light Mode {theme === 'light' && <Check className="h-3.5 w-3.5 ml-0.5" />}
+                </Button>
+                <Button
+                  variant={theme === 'dark' ? 'primary' : 'secondary'}
+                  onClick={() => setTheme('dark')}
+                >
+                  <Moon className="h-4 w-4" /> Dark Mode {theme === 'dark' && <Check className="h-3.5 w-3.5 ml-0.5" />}
+                </Button>
               </div>
-            ))}
-          </div>
-        </Card>
-      </div>
+            </Card>
 
-      {/* Row 5: Sample Data & Reset (left) + About (right) */}
-      <div className="grid lg:grid-cols-2 gap-3">
-        <Card title="Sample Data & Reset">
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => act(loadSampleData, 'Sample data loaded.')}>
-              {status.sample ? 'Reload Sample Data' : 'Load Sample Data'}
-            </Button>
-            <Button onClick={() => setConfirmClear(true)} disabled={!status.sample}>Clear Sample Data</Button>
-            <Button variant="danger" onClick={() => setConfirmReset(true)}><RotateCcw className="h-3.5 w-3.5" /> Reset Application Data</Button>
+            <Card title="About">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                <b>HW Tracker</b> — Hardware NPI Project Management Application · Website by{' '}
+                <b className="text-primary">Pacca</b>.
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1.5">
+                Shortcuts: <code>Ctrl+Shift+A</code> opens G-Bot · <code>Ctrl+Z</code> undoes recent changes.
+              </p>
+            </Card>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2">
-            Populates or clears demo records across all tabs while keeping your own records untouched.
-          </p>
-        </Card>
 
-        <Card title="About">
-          <p className="text-xs text-slate-600">
-            <b>HW Tracker</b> — Hardware Project Management Application · Website by <b className="text-primary">Pacca</b>
-          </p>
-        </Card>
-      </div>
+          <Card title="Calendar & View Preferences" action={<Sliders className="h-4 w-4 text-slate-400" />}>
+            <div className="grid sm:grid-cols-2 gap-3 mb-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
+                  Workweek Schedule Span (Weeks)
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[2, 4, 6, 8].map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => {
+                        setWeeksToShow(w)
+                        setMsg({ type: 'ok', text: `Workweek Schedule set to display ${w} weeks.` })
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                        weeksToShow === w
+                          ? 'bg-primary text-white border-primary'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {w}W
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={weeksToShow}
+                    onChange={(e) => setWeeksToShow(Math.max(1, Math.min(10, Number(e.target.value) || 4)))}
+                    className="w-12 h-7 rounded-lg border border-slate-200 bg-white px-1.5 text-center text-xs font-semibold text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
+                  This Week Activities Default Sort
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThisWeekSortBy('priority')
+                      setMsg({ type: 'ok', text: 'This Week Activities default sort set to Priority.' })
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                      thisWeekSortBy === 'priority'
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    By Priority
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThisWeekSortBy('due')
+                      setMsg({ type: 'ok', text: 'This Week Activities default sort set to Due Date.' })
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                      thisWeekSortBy === 'due'
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    By Due Date
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void handleExpandAllGroups()}>
+                <FolderOpen className="h-4 w-4" /> Expand All Rows
+              </Button>
+              <Button onClick={() => void handleCollapseAllGroups()}>
+                <FolderOpen className="h-4 w-4" /> Collapse All Rows
+              </Button>
+              <Button onClick={handleResetSavedFilters}>
+                <RotateCcw className="h-4 w-4" /> Reset Saved Filters
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 2: G-BOT AI */}
+      {activeTab === 'ai' && <AiSettingsCard />}
+
+      {/* TAB 3: REMINDERS & EMAIL */}
+      {activeTab === 'reminders' && <ReminderSettingsCard />}
+
+      {/* TAB 4: DATA & REPORTS */}
+      {activeTab === 'data' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <p>
+              Data is stored locally in IndexedDB (and synced to <code>data/db.json</code> when running{' '}
+              <code>server.mjs</code>). Export regular JSON backups to prevent data loss.
+            </p>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-3">
+            <Card title="JSON Backup & Restore">
+              <p className="text-xs text-slate-500 mb-2.5">
+                Save all your data to one file, or restore from a previous backup. Restoring replaces everything
+                currently stored.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" onClick={() => act(exportJsonBackup, 'Backup file downloaded.')}>
+                  <Download className="h-4 w-4" /> Export JSON Backup
+                </Button>
+                <Button onClick={() => fileRef.current?.click()}>
+                  <Upload className="h-4 w-4" /> Restore JSON Backup
+                </Button>
+                <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onFile} />
+              </div>
+            </Card>
+
+            <Card title="Excel Reports">
+              <p className="text-xs text-slate-500 mb-2.5">
+                Download individual Excel worksheets or the full master workbook.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {REPORT_NAMES.map((n) => (
+                  <Button key={n} onClick={() => act(() => exportReport(n), `${n} report downloaded.`)}>
+                    <FileSpreadsheet className="h-3.5 w-3.5" /> {n}
+                  </Button>
+                ))}
+                <Button variant="primary" onClick={() => act(exportAllReports, 'Full report downloaded.')}>
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> All Reports
+                </Button>
+              </div>
+            </Card>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-3">
+            <Card title="Workspace Health & Data Integrity" action={<ShieldCheck className="h-4 w-4 text-emerald-600" />}>
+              <div className="grid grid-cols-2 gap-2 mb-2.5 text-xs">
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
+                  <span className="text-slate-600">Missing HW Required</span>
+                  <Badge color={status.health.missingBaselineCount > 0 ? 'amber' : 'green'}>
+                    {status.health.missingBaselineCount}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
+                  <span className="text-slate-600">Missing Supplier</span>
+                  <Badge color={status.health.unassignedSupplierDeliverables > 0 ? 'amber' : 'green'}>
+                    {status.health.unassignedSupplierDeliverables}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
+                  <span className="text-slate-600">Pending PO #</span>
+                  <Badge color={status.health.pendingPoDeliverables > 0 ? 'blue' : 'green'}>
+                    {status.health.pendingPoDeliverables}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
+                  <span className="text-slate-600">Overdue Tasks</span>
+                  <Badge color={status.health.overdueOpenTasks > 0 ? 'red' : 'green'}>
+                    {status.health.overdueOpenTasks}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
+                  <span className="text-slate-600">Overdue Milestones</span>
+                  <Badge color={status.health.overdueMilestones > 0 ? 'red' : 'green'}>
+                    {status.health.overdueMilestones}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
+                  <span className="text-slate-600">Orphaned Links</span>
+                  <Badge color={status.health.orphanLinksCount > 0 ? 'amber' : 'green'}>
+                    {status.health.orphanLinksCount}
+                  </Badge>
+                </div>
+              </div>
+              <Button
+                onClick={() => act(handleCleanOrphanLinks, 'Database relational links verified and cleaned.')}
+                disabled={status.health.orphanLinksCount === 0}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Clean Up Orphaned Links ({status.health.orphanLinksCount})
+              </Button>
+            </Card>
+
+            <Card title="Database Status" action={<Database className="h-4 w-4 text-slate-400" />}>
+              <p className="text-xs text-slate-600 mb-2">
+                IndexedDB <b>{status.dbName}</b> is{' '}
+                <b className={status.open ? 'text-emerald-600' : 'text-red-600'}>{status.open ? 'open' : 'closed'}</b> ·{' '}
+                {status.total} records · storage: {mb(status.storage.usage)}
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
+                {VISIBLE_TABLES.map((n) => (
+                  <div key={n} className="flex justify-between border-b border-slate-100 py-1">
+                    <span className="text-slate-500">{LABELS[n]}</span>
+                    <span className="font-semibold">{status.counts[n as keyof typeof status.counts]}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-3">
+            <Card title="Activity History & Quick Task" action={<Activity className="h-4 w-4 text-slate-400" />}>
+              <p className="text-xs text-slate-500 mb-2.5">
+                Audit logs ({status.counts.activityLogs} entries) and Quick Tasks ({quickNotes.length} total,{' '}
+                {completedNotesCount} completed).
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  onClick={() => act(handleExportActivityCsv, 'Activity log CSV downloaded.')}
+                  disabled={status.counts.activityLogs === 0}
+                >
+                  <Download className="h-3.5 w-3.5" /> Export Activity (CSV)
+                </Button>
+                <Button
+                  onClick={() => {
+                    setQuickNotes((prev) => prev.filter((n) => !n.done))
+                    setMsg({ type: 'ok', text: 'Completed Quick Tasks cleared.' })
+                  }}
+                  disabled={completedNotesCount === 0}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Clear Completed ({completedNotesCount})
+                </Button>
+                <Button
+                  onClick={() => setConfirmClearLogs(true)}
+                  disabled={status.counts.activityLogs === 0}
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-red-500" /> Clear Logs ({status.counts.activityLogs})
+                </Button>
+              </div>
+            </Card>
+
+            <Card title="Sample Data & Danger Zone">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" onClick={() => act(loadSampleData, 'Sample data loaded.')}>
+                  {status.sample ? 'Reload Sample Data' : 'Load Sample Data'}
+                </Button>
+                <Button onClick={() => setConfirmClear(true)} disabled={!status.sample}>
+                  Clear Sample Data
+                </Button>
+                <Button variant="danger" onClick={() => setConfirmReset(true)}>
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset All Data
+                </Button>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-2">
+                Populates or clears demo records while keeping your own records untouched.
+              </p>
+            </Card>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog open={!!pending} title="Replace all data?" confirmLabel="Restore backup" onCancel={() => setPending(undefined)}
         onConfirm={async () => { const b = pending!; setPending(undefined); await act(() => restoreBackup(b), 'Backup restored.') }}
